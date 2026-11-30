@@ -3798,7 +3798,7 @@ function getCrawl(){
   return SEED_CRAWL;
 }
 let crawlTab="daily", crawlPlatform="全部";
-function isFav(id){ return state.crawlFav.some(f=>f.id===id); }
+function isFav(id){ return ((state&&state.crawlFav)||[]).some(f=>f.id===id); }  /* v39.51：未登录兜底 */
 function toggleCrawlFav(it){
   const url=it.url||crawlUrl(it.platform,it.title);
   const i=state.crawlFav.findIndex(f=>f.id===it.id);
@@ -3941,7 +3941,7 @@ function hardRefresh(){
 </script>
 <script>
 (function(){
-  var APP_VERSION = "v39.50";
+  var APP_VERSION = "v39.51";
   function addBadge(){
     try{
       if(document.getElementById('appVerBadge')) return;
