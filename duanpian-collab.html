@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
 <title>短篇协作版 · 共享工作台</title>
-<script>var APP_VERSION="v39.48";</script>
+<script>var APP_VERSION="v39.49";</script>
 <!-- mammoth 改为本地部署，避免 cdnjs.cloudflare.com 国内被墙 -->
 <script src="mammoth.browser.min.js"></script>
 <!-- v38.72：JSZip 本地部署（国内镜像下载），用于自研 Word 转换器读取字体颜色/高亮底色（mammoth 不支持） -->
@@ -191,6 +191,7 @@
   .ctab{border:0; background:transparent; padding:7px 16px; border-radius:9px; font-size:14px; color:var(--sub); cursor:pointer}
   .ctab.on{background:#fff; color:var(--ink); font-weight:600; box-shadow:0 1px 3px rgba(0,0,0,.08)}
   .crawl-platforms{display:flex; flex-wrap:wrap; gap:6px}
+  .crawl-actions{display:flex; flex-wrap:wrap; gap:8px; align-items:center}
   .pf{font-size:12px; padding:5px 12px; border-radius:20px; border:1px solid var(--line); background:#fff; color:var(--sub); cursor:pointer}
   .pf.on{background:var(--brand); border-color:var(--brand); color:#fff}
   .crawl-meta{font-size:12px; color:var(--sub); margin-bottom:10px}
@@ -1457,8 +1458,7 @@ try{ applyCollabTheme(collabThemeGet()); }catch(_){}
     <section class="sec" id="sec-crawl">
       <div class="sec-head">
         <h2>七、内容抓取</h2>
-        <span class="hint">全网热点（微博 / 抖音 / 小红书 / 今日头条 / 视频号）按需更新 · 想抓最新的跟我说「更新素材」，上线后点右侧按钮刷新；含概括、可拓展短篇想法、收藏，按热度排序</span>
-        <button class="btn sm" id="btnCrawlRefresh" type="button" style="margin-left:auto;white-space:nowrap">🔄 手动更新</button>
+        <span class="hint">全网热点（微博 / 抖音 / 小红书 / 今日头条 / 视频号）按需更新 · 想抓最新的跟我说「更新素材」，上线后点「🔄 手动更新」读取；含概括、可拓展短篇想法、收藏，按热度排序</span>
       </div>
       <div class="crawl-toolbar">
         <div class="crawl-tabs">
@@ -1467,7 +1467,10 @@ try{ applyCollabTheme(collabThemeGet()); }catch(_){}
           <button class="ctab" data-ctab="fav">我的收藏</button>
         </div>
         <div class="crawl-platforms" id="crawlPlatforms"></div>
-        <button class="btn sm" id="btnCrawlAiIdea" type="button">🤖 AI 生成短篇想法</button>
+        <div class="crawl-actions">
+          <button class="btn sm" id="btnCrawlRefresh" type="button" style="white-space:nowrap">🔄 手动更新</button>
+          <button class="btn sm" id="btnCrawlAiIdea" type="button">🤖 AI 生成短篇想法</button>
+        </div>
       </div>
       <div class="crawl-meta" id="crawlMeta"></div>
       <div class="crawl-meta" id="crawlUpdateNote" style="display:none"></div>
@@ -5487,7 +5490,7 @@ function crawlManualRefresh(){
   function done(msg,ok){
     btn.disabled=false; btn.textContent="🔄 手动更新";
     if(note){ note.style.display="block"; note.style.color=ok?"":"#A32D2D"; note.textContent=msg; }
-    try{ toast(ok?"✅ 已读到新素材":"⚠️ 暂无新素材"); }catch(_){}
+    if(ok){ try{ toast("✅ 已读到新素材"); }catch(_){} }  /* v39.49：无新素材/断网只留列表上方那行说明，不再弹中间黑条，免得被误认为报错 */
   }
   var s=document.createElement("script");
   s.src="crawl-data.js?t="+Date.now();
