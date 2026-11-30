@@ -3853,8 +3853,8 @@ function renderCrawl(){
   if(!list.length){ box.innerHTML='<div class="empty">'+(crawlTab==="fav"?"还没有收藏，点条目右侧「☆ 收藏」即可":"暂无内容")+'</div>'; return; }
   list.forEach((it,idx)=>box.appendChild(crawlItemCard(it,idx)));
 }
-$(".ctab").forEach(b=>b.onclick=()=>{
-  $(".ctab").forEach(x=>x.classList.remove("on")); b.classList.add("on");
+$$(".ctab").forEach(b=>b.onclick=()=>{
+  $$(".ctab").forEach(x=>x.classList.remove("on")); b.classList.add("on");
   crawlTab=b.dataset.ctab; renderCrawl();
 });
 /* ===== v39.47：内容抓取「手动更新」=====
@@ -3938,7 +3938,7 @@ function hardRefresh(){
 </script>
 <script>
 (function(){
-  var APP_VERSION = "v39.47";
+  var APP_VERSION = "v39.48";
   function addBadge(){
     try{
       if(document.getElementById('appVerBadge')) return;
