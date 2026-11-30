@@ -3843,7 +3843,7 @@ function renderCrawl(){
   const meta=$("#crawlMeta");
   let list=[];
   if(crawlTab==="fav"){
-    list=state.crawlFav.slice();
+    list=((state&&state.crawlFav)||[]).slice();  /* v39.50：协作版未登录 state 为空时不报错 */
     meta.textContent="我的收藏 · 共 "+list.length+" 条（仅存于本设备浏览器）";
   } else {
     const src = crawlTab==="daily" ? (data.daily||[]) : (data.week||[]);
@@ -3882,7 +3882,7 @@ function crawlManualRefresh(){
     var d=window.__CRAWL__||{};
     var newU=d.updated||"";
     var n=(d.daily||[]).length;
-    renderCrawl();
+    try{ renderCrawl(); }catch(_){}  /* v39.50：重绘失败也不能打断检查结论与按钮恢复 */
     if(newU && newU!==oldU){
       done("已读到新素材：更新于 "+newU+"，每日热榜 "+n+" 条。",true);
     }else if(newU){
@@ -3941,7 +3941,7 @@ function hardRefresh(){
 </script>
 <script>
 (function(){
-  var APP_VERSION = "v39.49";
+  var APP_VERSION = "v39.50";
   function addBadge(){
     try{
       if(document.getElementById('appVerBadge')) return;
