@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
 <title>短篇协作版 · 共享工作台</title>
-<script>var APP_VERSION="v39.51";</script>
+<script>var APP_VERSION="v39.52";</script>
 <!-- mammoth 改为本地部署，避免 cdnjs.cloudflare.com 国内被墙 -->
 <script src="mammoth.browser.min.js"></script>
 <!-- v38.72：JSZip 本地部署（国内镜像下载），用于自研 Word 转换器读取字体颜色/高亮底色（mammoth 不支持） -->
@@ -1468,7 +1468,7 @@ try{ applyCollabTheme(collabThemeGet()); }catch(_){}
         </div>
         <div class="crawl-platforms" id="crawlPlatforms"></div>
         <div class="crawl-actions">
-          <button class="btn sm" id="btnCrawlRefresh" type="button" style="white-space:nowrap">🔄 手动更新</button>
+          <button class="btn sm" id="btnCrawlRefresh" type="button" title="只负责读取已经抓好的素材；想抓新的，跟我说一声「更新素材」" style="white-space:nowrap">🔄 手动更新</button>
           <button class="btn sm" id="btnCrawlAiIdea" type="button">🤖 AI 生成短篇想法</button>
         </div>
       </div>
@@ -5487,9 +5487,9 @@ function crawlManualRefresh(){
   var oldU=(window.__CRAWL__ && window.__CRAWL__.updated)||"";
   btn.disabled=true; btn.textContent="⏳ 正在检查…";
   if(note){ note.style.display="block"; note.style.color=""; note.textContent="正在向线上检查最新素材…"; }
-  function done(msg,ok){
+  function done(msg,ok,tone){
     btn.disabled=false; btn.textContent="🔄 手动更新";
-    if(note){ note.style.display="block"; note.style.color=ok?"":"#A32D2D"; note.textContent=msg; }
+    if(note){ note.style.display="block"; note.style.color=(tone==="bad")?"#A32D2D":""; note.textContent=msg; }
     if(ok){ try{ toast("✅ 已读到新素材"); }catch(_){} }  /* v39.49：无新素材/断网只留列表上方那行说明，不再弹中间黑条，免得被误认为报错 */
   }
   var s=document.createElement("script");
@@ -5503,14 +5503,14 @@ function crawlManualRefresh(){
     if(newU && newU!==oldU){
       done("已读到新素材：更新于 "+newU+"，每日热榜 "+n+" 条。",true);
     }else if(newU){
-      done("已检查：线上还是 "+newU+" 的素材，暂时没有新的。想要今天的新热点？跟我说一声「更新素材」，我抓完上线后你再点一次这个按钮。",false);
+      done("✅ 已重新检查，按钮正常：线上目前还是 "+newU+" 那批素材，没有比它更新的。这个按钮只负责读取，不会自己上网抓热点；想看今天的新热点，跟我说一声「更新素材」，我抓完上线，你再点它就能看到。",false);
     }else{
-      done("没读到素材文件，请检查网络后再点一次（旧内容仍可正常浏览）。",false);
+      done("没读到素材文件，请检查网络后再点一次（旧内容仍可正常浏览）。",false,"bad");
     }
   };
   s.onerror=function(){
     try{ if(s.parentNode) s.parentNode.removeChild(s); }catch(_){}
-    done("没连上线上素材，检查网络后再点一次（旧内容仍可正常浏览）。",false);
+    done("没连上线上素材，检查网络后再点一次（旧内容仍可正常浏览）。",false,"bad");
   };
   document.head.appendChild(s);
 }
