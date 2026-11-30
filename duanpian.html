@@ -810,7 +810,8 @@ html{ -webkit-text-size-adjust:100%; text-size-adjust:100%; }
     <section class="sec" id="sec-crawl">
       <div class="sec-head">
         <h2>七、内容抓取</h2>
-        <span class="hint">每日自动抓取全网热点（微博 / 抖音 / 小红书 / 今日头条 / 视频号），含概括、可拓展短篇想法、收藏；按热度排序</span>
+        <span class="hint">全网热点（微博 / 抖音 / 小红书 / 今日头条 / 视频号）按需更新 · 想抓最新的跟我说「更新素材」，上线后点右侧按钮刷新；含概括、可拓展短篇想法、收藏，按热度排序</span>
+        <button class="btn sm" id="btnCrawlRefresh" type="button" style="margin-left:auto;white-space:nowrap">🔄 手动更新</button>
       </div>
       <div class="crawl-toolbar">
         <div class="crawl-tabs">
@@ -821,6 +822,7 @@ html{ -webkit-text-size-adjust:100%; text-size-adjust:100%; }
         <div class="crawl-platforms" id="crawlPlatforms"></div>
       </div>
       <div class="crawl-meta" id="crawlMeta"></div>
+      <div class="crawl-meta" id="crawlUpdateNote" style="display:none"></div>
       <div id="crawlList"></div>
     </section>
   </main>
@@ -4042,17 +4044,56 @@ function renderCrawl(){
     const src = crawlTab==="daily" ? (data.daily||[]) : (data.week||[]);
     list = src.slice().sort((a,b)=>b.heat-a.heat);
     if(crawlPlatform!=="全部") list=list.filter(x=>x.platform===crawlPlatform);
-    const updated = data.updated ? ("数据更新于 "+data.updated) : "当前为内置示例数据（每日自动抓取后将自动替换）";
+    const updated = data.updated ? ("数据更新于 "+data.updated) : "当前为内置示例数据（更新素材后点「🔄 手动更新」读取）";
     meta.textContent=(crawlTab==="daily"?"每日热榜":"七日内")+" · 共 "+list.length+" 条 · 按热度排序 · "+updated;
   }
   const box=$("#crawlList"); box.innerHTML="";
   if(!list.length){ box.innerHTML='<div class="empty">'+(crawlTab==="fav"?"还没有收藏，点条目右侧「☆ 收藏」即可":"暂无内容")+'</div>'; return; }
   list.forEach((it,idx)=>box.appendChild(crawlItemCard(it,idx)));
 }
-$$(".ctab").forEach(b=>b.onclick=()=>{
-  $$(".ctab").forEach(x=>x.classList.remove("on")); b.classList.add("on");
+$(".ctab").forEach(b=>b.onclick=()=>{
+  $(".ctab").forEach(x=>x.classList.remove("on")); b.classList.add("on");
   crawlTab=b.dataset.ctab; renderCrawl();
 });
+/* ===== v39.47：内容抓取「手动更新」=====
+   静态网页不会自己上网抓热榜（做不到，也不该偷偷联网）。
+   正确用法：跟拾光说「更新素材」→ 抓取并上线新的 crawl-data.js → 回来点「🔄 手动更新」。
+   按钮会绕过浏览器缓存重新读取最新素材文件并重绘列表，绝不改动任何收藏/例文数据。*/
+function crawlManualRefresh(){
+  var btn=$("#btnCrawlRefresh"), note=$("#crawlUpdateNote");
+  if(!btn || btn.disabled) return;
+  var oldU=(window.__CRAWL__ && window.__CRAWL__.updated)||"";
+  btn.disabled=true; btn.textContent="⏳ 正在检查…";
+  if(note){ note.style.display="block"; note.style.color=""; note.textContent="正在向线上检查最新素材…"; }
+  function done(msg,ok){
+    btn.disabled=false; btn.textContent="🔄 手动更新";
+    if(note){ note.style.display="block"; note.style.color=ok?"":"#A32D2D"; note.textContent=msg; }
+    try{ toast(ok?"✅ 已读到新素材":"⚠️ 暂无新素材"); }catch(_){}
+  }
+  var s=document.createElement("script");
+  s.src="crawl-data.js?t="+Date.now();
+  s.onload=function(){
+    try{ if(s.parentNode) s.parentNode.removeChild(s); }catch(_){}
+    var d=window.__CRAWL__||{};
+    var newU=d.updated||"";
+    var n=(d.daily||[]).length;
+    renderCrawl();
+    if(newU && newU!==oldU){
+      done("已读到新素材：更新于 "+newU+"，每日热榜 "+n+" 条。",true);
+    }else if(newU){
+      done("已检查：线上还是 "+newU+" 的素材，暂时没有新的。想要今天的新热点？跟我说一声「更新素材」，我抓完上线后你再点一次这个按钮。",false);
+    }else{
+      done("没读到素材文件，请检查网络后再点一次（旧内容仍可正常浏览）。",false);
+    }
+  };
+  s.onerror=function(){
+    try{ if(s.parentNode) s.parentNode.removeChild(s); }catch(_){}
+    done("没连上线上素材，检查网络后再点一次（旧内容仍可正常浏览）。",false);
+  };
+  document.head.appendChild(s);
+}
+var _crawlRefreshBtn=$("#btnCrawlRefresh");
+if(_crawlRefreshBtn) _crawlRefreshBtn.onclick=crawlManualRefresh;
 
 /* ---------- 启动 ---------- */
 load().then(function(){
@@ -4095,7 +4136,7 @@ function hardRefresh(){
 </script>
 <script>
 (function(){
-  var APP_VERSION = "v39.46";
+  var APP_VERSION = "v39.47";
   function addBadge(){
     try{
       if(document.getElementById('appVerBadge')) return;
