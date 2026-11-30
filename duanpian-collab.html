@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
 <title>短篇协作版 · 共享工作台</title>
-<script>var APP_VERSION="v39.49";</script>
+<script>var APP_VERSION="v39.50";</script>
 <!-- mammoth 改为本地部署，避免 cdnjs.cloudflare.com 国内被墙 -->
 <script src="mammoth.browser.min.js"></script>
 <!-- v38.72：JSZip 本地部署（国内镜像下载），用于自研 Word 转换器读取字体颜色/高亮底色（mammoth 不支持） -->
@@ -5458,7 +5458,7 @@ function renderCrawl(){
   const meta=$("#crawlMeta");
   let list=[];
   if(crawlTab==="fav"){
-    list=state.crawlFav.slice();
+    list=((state&&state.crawlFav)||[]).slice();  /* v39.50：协作版未登录 state 为空时不报错 */
     meta.textContent="我的收藏 · 共 "+list.length+" 条（仅存于本设备浏览器）";
   } else {
     const src = crawlTab==="daily" ? (data.daily||[]) : (data.week||[]);
@@ -5467,7 +5467,7 @@ function renderCrawl(){
     const updated = data.updated ? ("数据更新于 "+data.updated) : "当前为内置示例数据（更新素材后点「🔄 手动更新」读取）";
     meta.textContent=(crawlTab==="daily"?"每日热榜":"七日内")+" · 共 "+list.length+" 条 · 按热度排序 · "+updated;
   }
-  const _ciIdeas=state.crawlIdeas||{};
+  const _ciIdeas=(state&&state.crawlIdeas)||{};  /* v39.50：未登录兜底 */
   list=list.map(x=> _ciIdeas[x.id] ? Object.assign({},x,{idea:_ciIdeas[x.id]}) : x);
   const box=$("#crawlList"); box.innerHTML="";
   if(!list.length){ box.innerHTML='<div class="empty">'+(crawlTab==="fav"?"还没有收藏，点条目右侧「☆ 收藏」即可":"暂无内容")+'</div>'; return; }
@@ -5499,7 +5499,7 @@ function crawlManualRefresh(){
     var d=window.__CRAWL__||{};
     var newU=d.updated||"";
     var n=(d.daily||[]).length;
-    renderCrawl();
+    try{ renderCrawl(); }catch(_){}  /* v39.50：重绘失败也不能打断检查结论与按钮恢复 */
     if(newU && newU!==oldU){
       done("已读到新素材：更新于 "+newU+"，每日热榜 "+n+" 条。",true);
     }else if(newU){
