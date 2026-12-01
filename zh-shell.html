@@ -934,7 +934,7 @@ navCfg = navCfg.filter(function(x){ return ["inbox","timeline","mood","recycle"]
   }
 })();
 
-const APP_VERSION = "v39.56";
+const APP_VERSION = "v39.57";
 // ===== 健壮存储层：localStorage 不可用时自动回退 IndexedDB（防止刷新丢数据）=====
 // 内部状态挂在 window 上，避免跨 <script> 块时 let 的暂时性死区（TDZ）报错
 // —— 存储层 v2：每条记录带写入时间戳，读取/合并时"取最新"，杜绝旧空值覆盖新数据 ——
@@ -1108,6 +1108,8 @@ const MODULE_LS_MAP = {
   health:  {key:"health_v1",            defaults:{conditions:[], sleep:[], mood:[], settings:{}}},
   game:    {key:"life-rpg-v1",          defaults:null}
 };
+/* v39.57：模块通知必须按真实页面文件名匹配（原来是 LS 键，中文文件名永远匹配不上） */
+const MODULE_SRC_MAP = {yuedu:"reading.html", dianying:"movie.html", jianfei:"weight.html", health:"health.html", game:"game.html"};
 function readModuleLS(mk){
   try{ const cfg=MODULE_LS_MAP[mk]; if(!cfg) return null; const raw=localStorage.getItem(cfg.key); if(!raw) return null; return JSON.parse(raw); }catch(e){ return null; }
 }
@@ -1119,7 +1121,7 @@ function notifyModuleImport(mk, data, force){
   try{
     const f=$("modFrame"); if(!f||f.style.display==="none") return;
     const src=(f.dataset.src||"");
-    const file=(MODULE_LS_MAP[mk]&&MODULE_LS_MAP[mk].key)||mk;
+    const file=(MODULE_SRC_MAP[mk]||(MODULE_LS_MAP[mk]&&MODULE_LS_MAP[mk].key)||mk);
     if(src.indexOf(file)<0 && src.indexOf(mk)<0) return;
     if(f.contentWindow) f.contentWindow.postMessage({type:"importModule", data:data, force:!!force}, "*");
   }catch(e){}
@@ -1209,7 +1211,10 @@ function go(key, opt){
     var baseSrc = opt.src || it.src;
     var src = isM ? baseSrc : (baseSrc + (baseSrc.indexOf('?')>=0 ? '&' : '?') + 'ipad=1');
     if (frame.dataset.src !== src){ frame.src = src; frame.dataset.src = src; frame.onload = function(){ try{ frame.contentWindow.postMessage({type:"getSummary"},"*"); }catch(e){} }; }
-    else { try{ frame.contentWindow.postMessage({type:"getSummary"},"*"); }catch(e){} }
+    else { /* v39.57：切回已打开的阅读手帐时，先把外壳里的最新书进度推过去，再取概览 */
+      try{ if(key==="yuedu"){ const d=readModuleLS("yuedu"); if(d) frame.contentWindow.postMessage({type:"importModule",data:d,force:true},"*"); } }catch(e){}
+      try{ frame.contentWindow.postMessage({type:"getSummary"},"*"); }catch(e){}
+    }
   } else {
     frame.style.display="none";
     document.querySelectorAll(".native").forEach(function(x){ x.classList.remove("on"); });
