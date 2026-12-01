@@ -39,6 +39,9 @@
   .btn.soft{background:var(--soft); color:var(--brand); border-color:#e6dccf}
   .btn.soft:hover{background:#efe6d8}
   .btn.sm{padding:4px 9px; font-size:12px; border-radius:8px}
+  .ver-pill{display:inline-flex;align-items:center;flex:none;font-size:11px;line-height:1.4;padding:3px 9px;border-radius:12px;color:var(--sub,#9a8c7a);background:rgba(255,142,114,.10);border:1px solid rgba(255,142,114,.26);white-space:nowrap;font-weight:600;letter-spacing:.2px;cursor:default}
+  @media(max-width:640px){.ver-pill{font-size:10px;padding:2px 7px}}
+
   .btn.sm.active{background:var(--brand); color:#fff; border-color:var(--brand)}
   .btn.danger{color:var(--danger); border-color:#e8cfc7}
   .btn.danger:hover{background:#fbeeea}
@@ -642,6 +645,7 @@ html{ -webkit-text-size-adjust:100%; text-size-adjust:100%; }
   <div class="top-row">
     <div class="logo">短篇<small>写作素材模块</small></div>
     <div class="spacer"></div>
+    <span class="ver-pill" title="当前版本；点右侧刷新按钮可更新到最新版"></span>
     <button class="btn sm" id="btnTagEdit">编辑元素标签</button>
     <button class="btn sm" id="btnBackup">备份 / 恢复</button>
     <button class="btn sm" id="refreshBtn" onclick="hardRefresh()">🔄 刷新</button>
@@ -4354,7 +4358,7 @@ function hardRefresh(){
 </script>
 <script>
 (function(){
-  var APP_VERSION = "v39.55";
+  var APP_VERSION = "v39.56";
   function addBadge(){
     try{
       if(document.getElementById('appVerBadge')) return;
@@ -4366,6 +4370,22 @@ function hardRefresh(){
     }catch(e){}
   }
   if(document.body){ addBadge(); } else { document.addEventListener('DOMContentLoaded', addBadge); }
+})();
+</script>
+<script>
+/* v39.56 顶栏版本号徽章：读构建时同步的 APP_VERSION，只改这一个标签，不碰任何数据 */
+(function(){
+  try{
+    var v='';
+    try{ if(typeof APP_VERSION!=='undefined') v=APP_VERSION; }catch(_){}
+    if(!v){
+      try{ var m=document.documentElement.outerHTML.match(/APP_VERSION\s*=\s*["'](v?[\d.]+)["']/); if(m) v=m[1]; }catch(_){}
+    }
+    if(!v) return;
+    var els=document.querySelectorAll('.ver-pill');
+    for(var i=0;i<els.length;i++) els[i].textContent=v;
+    window.__verShown=v;
+  }catch(_){}
 })();
 </script>
 </body>
