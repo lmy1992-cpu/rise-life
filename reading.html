@@ -686,7 +686,7 @@ html{ -webkit-text-size-adjust:100%; text-size-adjust:100%; }
     var d=e.data||{};
     if(d.type==="getSummary"){ try{ parent.postMessage({type:"summary",mod:MOD,payload:summarize()},"*"); }catch(err){ parent.postMessage({type:"summary",mod:MOD,payload:{error:String(err)}},"*"); } }
     else if(d.type==="exportModule"){ try{ parent.postMessage({type:"moduleData",mod:MOD,key:LSKEY,data:JSON.parse(JSON.stringify(state))},"*"); }catch(err){ parent.postMessage({type:"moduleData",mod:MOD,key:LSKEY,error:String(err)},"*"); } }
-    else if(d.type==="importModule"){ try{ state = d.force ? d.data : mergeModuleData(state,d.data); save(); if(typeof renderNav==="function") renderNav(); parent.postMessage({type:"importDone",mod:MOD},"*"); }catch(err){ parent.postMessage({type:"importDone",mod:MOD,error:String(err)},"*"); } }
+    else if(d.type==="importModule"){ try{ state = d.force ? d.data : mergeModuleData(state,d.data); save(); if(typeof switchSec==="function") switchSec(state.current||"reading"); if(detailId && document.getElementById("maskDetail") && document.getElementById("maskDetail").classList.contains("on")) openDetail(detailId); parent.postMessage({type:"importDone",mod:MOD},"*"); }catch(err){ parent.postMessage({type:"importDone",mod:MOD,error:String(err)},"*"); } }
   });
 
   var STORE_KEY = "yuedu_shouzhang_v1";
@@ -822,7 +822,9 @@ html{ -webkit-text-size-adjust:100%; text-size-adjust:100%; }
   function bookCard(b, sec, no){
     var c=document.createElement("div");
     c.className="card";
-    var pct = (b.totalPages&&b.currentPage!=null) ? Math.min(100, Math.round(b.currentPage/b.totalPages*100)) : null;
+    var _ri=(sec==="reading")?taskReadInfo(b):{pages:0,target:0};
+    var _dispCur=Math.max((b.currentPage||0),(_ri.pages||0));
+    var pct = (b.totalPages&&(b.currentPage!=null||_ri.pages>0)) ? Math.min(100, Math.round(_dispCur/b.totalPages*100)) : null;
     var statusBadge = "";
     if(b.status==="reading") statusBadge='<span class="badge-status badge-reading">在读</span>';
     else if(b.status==="done") statusBadge='<span class="badge-status badge-done">已读</span>';
@@ -834,7 +836,7 @@ html{ -webkit-text-size-adjust:100%; text-size-adjust:100%; }
     info += '<div class="l2">题材：'+esc(b.genre||"—")+(b.nation?(" · "+esc(b.nation)):"")+'</div>';
     if(sec==="reading" && pct!=null){
       info += '<div class="progress"><i style="width:'+pct+'%"></i></div>';
-      info += '<div class="pct">进度 '+b.currentPage+' / '+b.totalPages+' 页 ('+pct+'%)</div>';
+      info += '<div class="pct">进度 '+_dispCur+' / '+b.totalPages+' 页 ('+pct+'%)</div>';
     } else if(b.totalPages){
       info += '<div class="l2" style="color:var(--sub);font-size:12px">共 '+b.totalPages+' 页</div>';
     }
@@ -848,7 +850,8 @@ html{ -webkit-text-size-adjust:100%; text-size-adjust:100%; }
       } else if(pl&&!pl.finished&&pl.perDay>0){
         var items=pl.list.map(function(x){ return '<li>'+x.date+' → 读到第 '+x.target+' 页</li>'; }).join("");
         var _tail = pl.over>0 ? ('已超期 '+pl.over+' 天，按每天 '+pl.perDay+' 页继续') : ('按计划还剩 '+pl.list.length+' 天');
-        planHtml='<div class="plan-line">📅 计划：每天 '+pl.perDay+' 页 · 今天读到第 '+pl.todayTarget+' 页（读 '+pl.todayRead+' 页）· '+_tail+'</div>'+
+        var _planTx=_ri.pages>0 ? ('今天已读 <b style="color:#1f9d57">'+_ri.pages+'</b> 页（当天计划 '+(_ri.target||pl.todayRead)+' 页）') : ('今天读到第 '+pl.todayTarget+' 页（读 '+pl.todayRead+' 页）');
+        planHtml='<div class="plan-line">📅 计划：每天 '+pl.perDay+' 页 · '+_planTx+' · '+_tail+'</div>'+
           '<details class="plan-details"><summary>展开完整计划</summary><ul class="plan-list">'+items+'</ul></details>';
       } else if(pl&&pl.finished){
         planHtml='<div class="plan-line">📅 计划：已读完这本书 🎉</div>';
@@ -944,6 +947,27 @@ html{ -webkit-text-size-adjust:100%; text-size-adjust:100%; }
     }
     var over=today>p.end?diffDays(p.end,today):0;
     return {perDay:base, todayTarget:todayTarget, todayRead:todayRead, over:over, list:list};
+  }
+  /* v39.57：从每日待办打卡记录读「今天真实读了多少页 + 当天原本计划多少页」（只读取，不写回）。
+     待办 rdplan_<书id>_<日期> 的 rdlog.pages 是用户填的页数，text 里「读到第 N 页」是当天原计划目标。 */
+  function taskReadInfo(b){
+    var out={pages:0, target:0};
+    try{
+      if(!b||!b.id) return out;
+      var t0=todayStr(), pre="rdplan_"+b.id+"_", raw=null, arr=null;
+      try{ raw=localStorage.getItem("workbench_todo_v1"); }catch(e){}
+      if(!raw){ try{ raw=sessionStorage.getItem("workbench_todo_v1"); }catch(e){} }
+      if(!raw) return out;
+      arr=JSON.parse(raw); if(!Array.isArray(arr)) return out;
+      arr.forEach(function(t){
+        if(!t||typeof t.id!=="string"||t.id.indexOf(pre)!==0) return;
+        if(t.date!==t0 && t.doneDate!==t0) return;
+        var n=parseInt((t.rdlog&&t.rdlog.pages)||0,10);
+        if(n>0) out.pages+=n;
+        if(!out.target){ var m=/读到第\s*(\d+)\s*页/.exec(t.text||""); if(m) out.target=parseInt(m[1],10)||0; }
+      });
+      return out;
+    }catch(e){ return out; }
   }
   /* 通知外壳（整体工作台/ipad）重算每日阅读计划任务 */
   function notifyShell(){ try{ if(window.parent&&window.parent!==window) parent.postMessage({type:"readingPlanChanged",mod:MOD},"*"); }catch(e){} }
@@ -1182,6 +1206,7 @@ html{ -webkit-text-size-adjust:100%; text-size-adjust:100%; }
   function openDetail(id){
     var b=findBook(id); if(!b) return;
     detailId=id;
+    var _ri=taskReadInfo(b), _dispCur=Math.max((b.currentPage||0),(_ri.pages||0));
     var cover = b.cover ? '<img class="detail-cover" src="'+esc(b.cover)+'" onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'flex\'"><div class="detail-cover-ph" style="display:none">'+esc((b.title||"?").slice(0,1))+'</div>' : '<div class="detail-cover-ph">'+esc((b.title||"?").slice(0,1))+'</div>';
     var statusBadge="";
     if(b.status==="reading") statusBadge='<span class="badge-status badge-reading">在读</span>';
@@ -1192,16 +1217,16 @@ html{ -webkit-text-size-adjust:100%; text-size-adjust:100%; }
     var period="";
     if(b.period&&(b.period.start||b.period.end)) period='<div class="detail-meta" style="margin-top:4px">阅读时段：'+(b.period.start||"?")+' → '+(b.period.end||"至今")+'</div>';
     var prog="";
-    if(b.status==="reading" && b.totalPages && b.currentPage!=null){
-      var pct=Math.min(100,Math.round(b.currentPage/b.totalPages*100));
-      prog='<div class="detail-prog"><i style="width:'+pct+'%"></i></div><div class="detail-meta">进度 '+b.currentPage+' / '+b.totalPages+' 页 ('+pct+'%)</div>';
+    if(b.status==="reading" && b.totalPages && (b.currentPage!=null||_ri.pages>0)){
+      var pct=Math.min(100,Math.round(_dispCur/b.totalPages*100));
+      prog='<div class="detail-prog"><i style="width:'+pct+'%"></i></div><div class="detail-meta">进度 '+_dispCur+' / '+b.totalPages+' 页 ('+pct+'%)</div>';
     } else if(b.totalPages){
       prog='<div class="detail-meta">共 '+b.totalPages+' 页</div>';
     }
     var planD="";
     var _pld=planCalc(b);
     if(_pld&&_pld.notStarted) planD='<div class="detail-meta" style="color:#c05621">📅 每日计划：每天 '+_pld.perDay+' 页 · '+_pld.list[0].date+' 开始</div>';
-    else if(_pld&&!_pld.finished&&_pld.perDay>0) planD='<div class="detail-meta" style="color:#c05621">📅 每日计划：每天 '+_pld.perDay+' 页 · 今天读到第 '+_pld.todayTarget+' 页（读 '+_pld.todayRead+' 页）'+(_pld.over>0?(' · 已超期 '+_pld.over+' 天'):'')+'</div>';
+    else if(_pld&&!_pld.finished&&_pld.perDay>0){ planD='<div class="detail-meta" style="color:#c05621">📅 每日计划：每天 '+_pld.perDay+' 页 · '+(_ri.pages>0?('今天已读 '+_ri.pages+' 页（当天计划 '+(_ri.target||_pld.todayRead)+' 页）'):('今天读到第 '+_pld.todayTarget+' 页（读 '+_pld.todayRead+' 页）'))+(_pld.over>0?(' · 已超期 '+_pld.over+' 天'):'')+'</div>'; }
     else if(_pld&&_pld.finished) planD='<div class="detail-meta" style="color:#3c8c5e">📅 每日计划：已读完 🎉</div>';
     var quotes="";
     if(b.quotes&&b.quotes.length){
