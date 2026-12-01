@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
 <title>短篇协作版 · 共享工作台</title>
-<script>var APP_VERSION="v39.55";</script>
+<script>var APP_VERSION="v39.56";</script>
 <!-- mammoth 改为本地部署，避免 cdnjs.cloudflare.com 国内被墙 -->
 <script src="mammoth.browser.min.js"></script>
 <!-- v38.72：JSZip 本地部署（国内镜像下载），用于自研 Word 转换器读取字体颜色/高亮底色（mammoth 不支持） -->
@@ -48,6 +48,9 @@
   .btn.soft{background:var(--soft); color:var(--brand); border-color:#e6dccf}
   .btn.soft:hover{background:#efe6d8}
   .btn.sm{padding:4px 9px; font-size:12px; border-radius:8px}
+  .ver-pill{display:inline-flex;align-items:center;flex:none;font-size:11px;line-height:1.4;padding:3px 9px;border-radius:12px;color:var(--sub,#9a8c7a);background:rgba(255,142,114,.10);border:1px solid rgba(255,142,114,.26);white-space:nowrap;font-weight:600;letter-spacing:.2px;cursor:default}
+  @media(max-width:640px){.ver-pill{font-size:10px;padding:2px 7px}}
+
   .btn.sm.active{background:var(--brand); color:#fff; border-color:var(--brand)}
   .btn.danger{color:var(--danger); border-color:#e8cfc7}
   .btn.danger:hover{background:#fbeeea}
@@ -1199,6 +1202,7 @@ try{ applyCollabTheme(collabThemeGet()); }catch(_){}
   <div class="top-row">
     <div class="logo">短篇<small>写作素材模块</small></div>
     <div class="spacer"></div>
+    <span class="ver-pill" title="当前版本；点右侧刷新按钮可更新到最新版"></span>
     <button class="btn sm" id="btnGoHome" onclick="location.href='zh-shell.html'" title="返回人生概览（总仪表盘首页，打开即人生概览页）">🏠</button>
     <button class="btn sm" id="btnCollabTheme" onclick="showCollabTheme()">🎨 换肤</button>
     <button class="btn sm" id="btnTagEdit">编辑元素标签</button>
@@ -7694,5 +7698,21 @@ try{ anlInit(); }catch(e){ if(window.console) console.error("anlInit",e); }
   <button class="anl-pill-btn" type="button" onclick="anlBatchStop()">⏹ 停止</button>
 </div>
 
+<script>
+/* v39.56 顶栏版本号徽章：读构建时同步的 APP_VERSION，只改这一个标签，不碰任何数据 */
+(function(){
+  try{
+    var v='';
+    try{ if(typeof APP_VERSION!=='undefined') v=APP_VERSION; }catch(_){}
+    if(!v){
+      try{ var m=document.documentElement.outerHTML.match(/APP_VERSION\s*=\s*["'](v?[\d.]+)["']/); if(m) v=m[1]; }catch(_){}
+    }
+    if(!v) return;
+    var els=document.querySelectorAll('.ver-pill');
+    for(var i=0;i<els.length;i++) els[i].textContent=v;
+    window.__verShown=v;
+  }catch(_){}
+})();
+</script>
 </body>
 </html>
