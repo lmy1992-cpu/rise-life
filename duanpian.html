@@ -2075,17 +2075,23 @@ function dupMarkGroup(idx){
   if(!added){ try{ if(typeof toast==="function") toast("这几篇已经在「不是重复」名单里了"); }catch(_){} return; }
   dupIgSave(list);
   try{ if(typeof toast==="function") toast("🚫 已记下：这 "+ids.length+" 篇不是重复，下次不再列出（弹窗底部可撤销）"); }catch(_){}
-  dupRescan();
+  try{   /* 即时反馈：先把这组从画面去掉，随后安静重算校准（大库也不必等它跑完才看到变化） */
+    if(window.__dupGroups && typeof dupRenderGroups==="function"){
+      var _rest=window.__dupGroups.filter(function(_,i){ return i!==idx; });
+      dupRenderGroups({groups:_rest, scanned:window.__dupGroupsScanned||0});
+    }
+  }catch(_){}
+  dupRescan({quiet:true});
 }
 function dupUnmarkOne(key){
   dupIgSave(dupIgAll().filter(function(x){ return String(x.k)!==String(key); }));
   try{ if(typeof toast==="function") toast("已撤销，这一组会重新参与检查"); }catch(_){}
-  dupRescan();
+  dupRescan({quiet:true});
 }
 function dupUnmarkAll(){
   dupIgSave([]);
   try{ if(typeof toast==="function") toast("已清空全部「不是重复」标记"); }catch(_){}
-  dupRescan();
+  dupRescan({quiet:true});
 }
 function dupRenderIgBar(){
   var bar=document.getElementById("dupIgBar"); if(!bar) return;
@@ -2106,8 +2112,27 @@ function dupRenderIgBar(){
   bar.style.display="flex"; bar.innerHTML=h;
 }
 /* 重扫并重绘（标记/撤销后都走这里，保证分组与全局缓存同步） */
-function dupRescan(){
+var dupScanToken=null;
+function dupCancelScan(){ if(dupScanToken) dupScanToken.cancelled=true; dupScanToken=null; }
+function dupProg(st){
+  if(!st) return;
+  var box=document.getElementById("dupResults"), sum=document.getElementById("dupSummary");
+  var txt="";
+  if(st.phase==="read") txt="正在读取例文 "+st.done+"/"+st.total+" 篇…";
+  else if(st.phase==="index") txt="正在建立比对指纹 "+st.done+"/"+st.total+" 篇…";
+  else if(st.phase==="pair") txt="正在核对候选组合…";
+  else if(st.phase==="check") txt="正在精确比对…已确认 "+st.done+" 组";
+  if(!txt) return;
+  var ld=null;
+  try{ ld=box?box.querySelector(".dup-loading"):null; }catch(_){}
+  if(ld) ld.textContent="🔍 "+txt;
+  else if(sum) sum.textContent="🔍 "+txt;
+}
+/* 重扫并重绘（标记/撤销后都走这里；分片跑，不阻塞界面） */
+async function dupRescan(opts){
+  var quiet=!!(opts && opts.quiet);
   var box=document.getElementById("dupResults");
+  var sum=document.getElementById("dupSummary");
   var S=(typeof state!=="undefined"&&state)?state:{};
   try{
     var all=dupIgAll();
@@ -2116,13 +2141,22 @@ function dupRescan(){
       if(live.length!==all.length) dupIgSave(live);
     }
   }catch(_){}
+  dupCancelScan();
+  var tk={cancelled:false}; dupScanToken=tk;
+  var hadLoading=false;
+  try{ hadLoading=!!(box && box.querySelector(".dup-loading")); }catch(_){}
+  if(box && !hadLoading && !quiet) box.innerHTML='<div class="dup-loading">🔍 正在逐篇比对正文，请稍候…</div>';
+  if(sum) sum.textContent="";
   try{
-    var r=dupScanExamples((S&&S.examples)||[], S);
-    window.__dupGroups=r.groups;
+    var r=await dupScanExamplesAsync((S&&S.examples)||[], S, dupProg, tk);
+    if(tk.cancelled) return;
+    window.__dupGroups=r.groups; window.__dupGroupsScanned=r.scanned;
     dupRenderGroups(r);
   }catch(e){
-    if(box) box.innerHTML='<div class="dup-empty">检查时出错：'+esc((e&&e.message)||String(e))+'</div>';
-  }
+    var msg=(e&&e.message)||String(e);
+    if(tk.cancelled || msg==="__dup_cancel__") return;
+    if(box) box.innerHTML='<div class="dup-empty">检查时出错：'+esc(msg)+'</div>';
+  }finally{ if(dupScanToken===tk) dupScanToken=null; }
 }
 
 function dupFlags(e, ctx){
@@ -2148,68 +2182,128 @@ function dupFlagsOf(id){
 }
 /* 返回 {groups:[{cover,jac,inter,span,items:[{id,title,fileName,norm,createdAt,flags}]}], scanned:N}
    判定：正文汉字>=60、共同 5-gram>=20、较小篇覆盖率>=0.62、且最长连续共同片段>=30 字 —— 最后一关排除「同题材套话」误报 */
-function dupScanExamples(examples, ctx){
+/* v39.55 查重复性能根治（v39.54 上线后连搜两次「页面无响应」）：
+   老实现给全库每个 5-gram 建倒排表，再建一张「两两组合计数表」，例文一多、单篇两三万字时这张表能涨到上千万条，
+   浏览器内存直接爆掉 → 页面卡死甚至崩溃；另外每个候选对都要把整篇 5-gram 集合重算一遍。
+   新实现三层筛子：
+     ① 每篇只记 1/16 的采样指纹（几百个整数），内存比真实 5-gram 少两个数量级；
+     ② 用采样重合率粗估「较小篇覆盖率」，明显不够的配对当场淘汰（只做筛子，不做判定，阈值放很松）；
+     ③ 只有过关的少数配对，才临时建真实 5-gram 集合做精确比对。
+   判定阈值与 v39.44 一模一样：正文≥60 字、交集≥20、较小篇覆盖率≥0.62、最长连续共同片段≥30 字。
+   全程生成器分片，async 版每几片让出主线程 → 界面不卡、有进度、可取消。 */
+function dupH5(n,i){
+  var h=0;
+  for(var k=0;k<5;k++) h=(Math.imul(h,131)+n.charCodeAt(i+k))|0;
+  return h>>>0;
+}
+function dupSigOf(norm){
+  var m=new Set();
+  for(var i=0;i+5<=norm.length;i++){
+    var h=dupH5(norm,i);
+    if((h&15)===0) m.add(h);   /* 1/16 采样，只留整数，不留字符串 */
+  }
+  return m;
+}
+function* dupScanGen(examples, ctx){
   var _ig=dupIgSet();
+  var list=(examples||[]).filter(function(e){ return e && !e._deleted; });
   var docs=[];
-  (examples||[]).forEach(function(e){
-    if(!e || e._deleted) return;
+  for(var i=0;i<list.length;i++){
+    var e=list[i];
     var norm=dupNorm(e.content!=null?e.content:(e.text||""));
-    if(norm.length<60) return;
-    docs.push({id:String(e.id), title:String(e.title||"未命名"), fileName:String(e.fileName||""),
-      createdAt:e.createdAt, norm:norm, grams:dupGrams(norm,5), flags:dupFlags(e, ctx)});
-  });
-  if(docs.length<2) return {groups:[], scanned:docs.length};
-  var inv=new Map(), CAP=40;
-  docs.forEach(function(d,di){
-    d.grams.forEach(function(g){
-      var a=inv.get(g);
-      if(!a){ a=[]; inv.set(g,a); }
-      if(a.length<=CAP) a.push(di);
-    });
-  });
-  var shared=new Map();
-  inv.forEach(function(a){
-    if(a.length<2 || a.length>CAP) return;
-    for(var x=0;x<a.length;x++) for(var y=x+1;y<a.length;y++){
-      var key=a[x]+","+a[y];
-      shared.set(key,(shared.get(key)||0)+1);
+    if(norm.length>=60) docs.push({id:String(e.id), title:String(e.title||"未命名"), fileName:String(e.fileName||""),
+      createdAt:e.createdAt, norm:norm, sig:dupSigOf(norm), flags:dupFlags(e, ctx)});
+    if((i+1)%4===0) yield {phase:"read", done:i+1, total:list.length};
+  }
+  var N=docs.length;
+  if(N<2) return {groups:[], scanned:N};
+  /* ② 采样倒排表：键是整数哈希，值是篇号，长度封顶（常见套话不会把配对数炸开） */
+  var CAPL=12, inv=new Map();
+  for(var di=0;di<N;di++){
+    for(var h of docs[di].sig){
+      var arr=inv.get(h);
+      if(!arr){ arr=[]; inv.set(h,arr); }
+      if(arr.length<=CAPL) arr.push(di);
     }
-  });
-  var pairs=[];
-  shared.forEach(function(cnt,key){
-    if(cnt<8) return;
-    var p=key.split(","), i=+p[0], j=+p[1];
-    var A=docs[i], B=docs[j];
-    if(!A||!B) return;
-    var small=A.grams.size<=B.grams.size?A.grams:B.grams;
-    var big=A.grams.size<=B.grams.size?B.grams:A.grams;
+    if(di%4===3) yield {phase:"index", done:di+1, total:N};
+  }
+  var pairs=new Map(), seen=0;
+  for(var ent of inv){
+    var a=ent[1];
+    if(a.length>1){
+      for(var x=0;x<a.length;x++) for(var y=x+1;y<a.length;y++){
+        var key=a[x]*N+a[y];
+        pairs.set(key,(pairs.get(key)||0)+1);
+      }
+    }
+    if((++seen)%400===0) yield {phase:"pair", done:seen, total:inv.size};
+  }
+  var stats={docs:N, sig:inv.size, pairs:0, verified:0, checked:0};
+  inv=null;   /* 倒排表到此用完，尽早释放 */
+  /* ③ 粗估过关的配对才做精确比对（重算真实 5-gram 集合，只对少数配对做） */
+  var hits=[], checked=0;
+  stats.pairs=pairs.size;
+  for(var pe of pairs){
+    var pk=pe[0], c=pe[1];
+    var px=Math.floor(pk/N), py=pk%N;
+    var A=docs[px], B=docs[py];
+    if((++checked)%80===0) yield {phase:"check", done:hits.length, total:checked};
+    if(!A || !B) continue;
+    if(_ig && _ig.has(dupPairKey(A.id,B.id))) continue;          /* 用户已标记「不是重复」 */
+    var minSig=Math.min(A.sig.size,B.sig.size);
+    if(minSig<6) continue;
+    if(c/minSig<0.4) continue;                                    /* 粗估覆盖率不到 0.4，精确算也过不了 0.62 */
+    var ga=dupGrams(A.norm,5), gb=dupGrams(B.norm,5);
+    var minS=Math.min(ga.size,gb.size);
+    if(minS<30) continue;
+    var small=ga.size<=gb.size?ga:gb, big=ga.size<=gb.size?gb:ga;
     var inter=new Set(), n=0;
-    small.forEach(function(g){ if(big.has(g)){ n++; inter.add(g); } });
-    var minS=Math.min(A.grams.size,B.grams.size);
-    if(minS<30 || n<20) return;
-    var cover=n/minS, jac=n/(A.grams.size+B.grams.size-n);
-    if(cover<0.62) return;
+    for(var g of small){ if(big.has(g)){ n++; inter.add(g); } }
+    if(n<20) continue;
+    var cover=n/minS;
+    if(cover<0.62) continue;
     var span=dupCommonSpan(A.norm,inter);
-    if(span.length<30) return;
-    if(_ig && _ig.has(dupPairKey(A.id,B.id))) return;   /* v39.54：用户标记过「不是重复」，直接跳过 */
-    pairs.push({a:i,b:j,cover:cover,jac:jac,inter:n,span:span});
-  });
+    if(span.length<30) continue;
+    hits.push({a:px,b:py,cover:cover,jac:n/(ga.size+gb.size-n),inter:n,span:span});
+    ga=null; gb=null; small=null; big=null; inter=null;
+  }
   /* 连通分量：A~B、B~C 合并成「同一故事」的一组 */
-  var parent=docs.map(function(_,i){ return i; });
-  function find(x){ while(parent[x]!==x){ parent[x]=parent[parent[x]]; x=parent[x]; } return x; }
-  function uni(x,y){ var rx=find(x),ry=find(y); if(rx!==ry) parent[ry]=rx; }
-  pairs.forEach(function(p){ uni(p.a,p.b); });
+  var parent=docs.map(function(_,k){ return k; });
+  function find(x0){ while(parent[x0]!==x0){ parent[x0]=parent[parent[x0]]; x0=parent[x0]; } return x0; }
+  function uni(x0,y0){ var rx=find(x0),ry=find(y0); if(rx!==ry) parent[ry]=rx; }
+  hits.forEach(function(p){ uni(p.a,p.b); });
   var buckets=new Map();
-  pairs.forEach(function(p){ var r=find(p.a); if(!buckets.has(r)) buckets.set(r,[]); buckets.get(r).push(p); });
+  hits.forEach(function(p){ var r=find(p.a); if(!buckets.has(r)) buckets.set(r,[]); buckets.get(r).push(p); });
   var groups=[];
   buckets.forEach(function(ps){
     var ids=new Set(); ps.forEach(function(p){ ids.add(p.a); ids.add(p.b); });
-    var best=ps.slice().sort(function(x,y){ return y.cover-x.cover; })[0];
+    var best=ps.slice().sort(function(u,v){ return v.cover-u.cover; })[0];
     var items=[]; ids.forEach(function(k){ items.push(docs[k]); });
     groups.push({cover:best.cover,jac:best.jac,inter:best.inter,span:best.span,items:items});
   });
-  groups.sort(function(a,b){ return b.cover-a.cover; });
-  return {groups:groups, scanned:docs.length};
+  groups.sort(function(u,v){ return v.cover-u.cover; });
+  stats.verified=hits.length; stats.checked=checked;
+  try{ window.__dupStats=stats; }catch(_){}
+  return {groups:groups, scanned:N};
+}
+/* 同步版：保持老接口不变（测试、脚本仍可调用） */
+function dupScanExamples(examples, ctx){
+  var it=dupScanGen(examples, ctx), r;
+  while(!(r=it.next()).done){}
+  return r.value;
+}
+/* 异步版：每几片让出一次主线程，页面不会「没有响应」 */
+async function dupScanExamplesAsync(examples, ctx, onProgress, token){
+  var it=dupScanGen(examples, ctx), r, ticks=0;
+  while(true){
+    if(token && token.cancelled) throw new Error("__dup_cancel__");
+    r=it.next();
+    if(r.done) return r.value;
+    if(++ticks%2===0){
+      if(onProgress){ try{ onProgress(r.value); }catch(_){} }
+      await new Promise(function(res){ setTimeout(res,0); });
+    }
+  }
 }
 function dupUpdateCount(){
   var n=0, v=0;
@@ -2289,10 +2383,7 @@ function dupOpenCheck(){
   var rk=document.getElementById("dupRiskNote"); if(rk) rk.style.display="none";
   var tip=document.getElementById("dupSafeTip");
   if(tip) tip.textContent=(typeof trashPush==="function")?"删除后会进回收站，可找回":"删除后无法找回，请先确认";
-  setTimeout(function(){
-    try{ dupRescan(); }
-    catch(e){ if(box) box.innerHTML='<div class="dup-empty">检查时出错：'+esc((e&&e.message)||String(e))+'</div>'; }
-  },30);
+  setTimeout(function(){ dupRescan(); },30);
 }
 /* 删除：只按用户勾选的 id 集合 filter（绝不按索引连续 splice），复用现有回收站 / save() / renderAll() 链路 */
 function dupDoDelete(ids){
@@ -2862,7 +2953,7 @@ function onFilesPicked(ev, target){
 $("#btnUploadExample").onclick=()=>{ uploadTarget="examples"; $("#fileExample").click(); };
 $("#btnCheckDupEx").onclick=dupOpenCheck;
 $("#btnDupRescan").onclick=dupOpenCheck;
-$("#btnDupClose").onclick=function(){ var m=document.getElementById("maskDup"); if(m) m.classList.remove("on"); };
+$("#btnDupClose").onclick=function(){ var m=document.getElementById("maskDup"); if(m) m.classList.remove("on"); try{ dupCancelScan(); }catch(e){} };
 (function(){
   var bar=document.getElementById("dupIgBar"); if(!bar) return;
   bar.onclick=function(ev){
@@ -4263,7 +4354,7 @@ function hardRefresh(){
 </script>
 <script>
 (function(){
-  var APP_VERSION = "v39.54";
+  var APP_VERSION = "v39.55";
   function addBadge(){
     try{
       if(document.getElementById('appVerBadge')) return;
