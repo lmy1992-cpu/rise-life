@@ -144,6 +144,9 @@ if('serviceWorker' in navigator){window.addEventListener('load',function(){navig
   .topbar{display:flex;align-items:center;gap:14px;padding:18px 28px;border-bottom:1px solid var(--line);background:#FFFDFA;position:sticky;top:0;z-index:5;flex:none}
   .topbar h1{font-size:19px;margin:0;font-weight:800}
   .topbar .sub{color:var(--sub);font-size:12.5px}
+  .ver-pill{display:inline-flex;align-items:center;flex:none;font-size:11px;line-height:1.4;padding:3px 9px;border-radius:12px;color:var(--sub,#9a8c7a);background:rgba(255,142,114,.10);border:1px solid rgba(255,142,114,.26);white-space:nowrap;font-weight:600;letter-spacing:.2px;cursor:default}
+  @media(max-width:640px){.ver-pill{font-size:10px;padding:2px 7px}}
+
   .spacer{flex:1}
   .content{flex:1;min-width:0;height:auto;position:relative;overflow:hidden;background:var(--bg)}
   iframe.mod{width:100%;height:100%;border:0;display:block;background:#fff}
@@ -659,6 +662,7 @@ html{ -webkit-text-size-adjust:100%; text-size-adjust:100%; }
       <div class="appbar-title" id="pgTitle">人生概览</div>
     </div>
     <div class="appbar-date" id="appDate"></div>
+    <span class="ver-pill" title="当前版本；点右侧刷新按钮可更新到最新版"></span>
     <button class="appbar-add appbar-refresh" aria-label="刷新" onclick="hardRefresh()" title="清掉旧缓存，强制刷新到最新版本">🔄</button>
     <button class="appbar-add" aria-label="搜索" onclick="toggleGlobalSearch()">🔍</button>
     <button class="appbar-add" aria-label="快速添加" onclick="openQuickAdd()">＋</button>
@@ -677,6 +681,7 @@ html{ -webkit-text-size-adjust:100%; text-size-adjust:100%; }
       <h1 id="topTitle">人生概览</h1>
       <div class="sub" id="topDate"></div>
       <div class="spacer"></div>
+      <span class="ver-pill" title="当前版本；点右侧刷新按钮可更新到最新版"></span>
       <button class="appbar-add topbar-add topbar-refresh" aria-label="刷新" onclick="hardRefresh()" title="清掉旧缓存，强制刷新到最新版本">🔄</button>
       <button class="appbar-add topbar-add" aria-label="搜索" onclick="toggleGlobalSearch()">🔍</button>
       <button class="appbar-add topbar-add" aria-label="快速添加" onclick="openQuickAdd()">＋</button>
@@ -929,7 +934,7 @@ navCfg = navCfg.filter(function(x){ return ["inbox","timeline","mood","recycle"]
   }
 })();
 
-const APP_VERSION = "v39.53";
+const APP_VERSION = "v39.56";
 // ===== 健壮存储层：localStorage 不可用时自动回退 IndexedDB（防止刷新丢数据）=====
 // 内部状态挂在 window 上，避免跨 <script> 块时 let 的暂时性死区（TDZ）报错
 // —— 存储层 v2：每条记录带写入时间戳，读取/合并时"取最新"，杜绝旧空值覆盖新数据 ——
@@ -4700,5 +4705,21 @@ function hardRefresh(){
     <div id="fxMaskBody"></div>
   </div>
 </div>
+<script>
+/* v39.56 顶栏版本号徽章：读构建时同步的 APP_VERSION，只改这一个标签，不碰任何数据 */
+(function(){
+  try{
+    var v='';
+    try{ if(typeof APP_VERSION!=='undefined') v=APP_VERSION; }catch(_){}
+    if(!v){
+      try{ var m=document.documentElement.outerHTML.match(/APP_VERSION\s*=\s*["'](v?[\d.]+)["']/); if(m) v=m[1]; }catch(_){}
+    }
+    if(!v) return;
+    var els=document.querySelectorAll('.ver-pill');
+    for(var i=0;i<els.length;i++) els[i].textContent=v;
+    window.__verShown=v;
+  }catch(_){}
+})();
+</script>
 </body>
 </html>
