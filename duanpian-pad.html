@@ -872,11 +872,17 @@ html{ -webkit-text-size-adjust:100%; text-size-adjust:100%; }
 .dup-suggest.keep{background:#fff1e9;color:#b4531f}
 .dup-suggest.del{background:var(--soft);color:var(--sub)}
 .dup-del.warn{color:#c0392b}
+.dup-ignore{margin-left:2px;font-size:11.5px;line-height:1.6;border-radius:8px;padding:2px 8px;border:1px dashed var(--line);background:transparent;color:var(--sub);cursor:pointer;font-family:inherit}
+.dup-ignore:hover{border-color:var(--brand);color:var(--brand);background:#fff7f3}
+.dup-ig-bar{margin:8px 0 0;padding:9px 11px;border:1px dashed var(--line);border-radius:10px;background:var(--soft);font-size:12.5px;color:var(--ink2);display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.dup-ig-list{margin-top:4px;width:100%;max-height:180px;overflow:auto}
+.dup-ig-row{display:flex;gap:8px;align-items:center;padding:5px 0;border-top:1px dashed var(--line);font-size:12px}
+.dup-ig-row span{flex:1;word-break:break-all}
 </style>
 <div class="mask" id="maskDup">
   <div class="modal" style="max-width:880px">
     <h3>🔍 例文重复检查</h3>
-    <div class="sub" style="line-height:1.7">按<b>正文内容</b>逐篇比对，所以「同一故事、只换了人名/标题」也能查出来。<br>⚠️ 只在你这台设备上算，<b>不上传、不调用 AI、绝不自动删除</b>；宁可多列，由你判断。勾选后点底部删除才会生效。<br>每篇都标了「有没有拆过文 / 加了元素 / 写了引文」，<b>优先删标「✅ 建议删这篇」的空白篇</b>；勾到有内容的会再提醒一次。</div>
+    <div class="sub" style="line-height:1.7">按<b>正文内容</b>逐篇比对，所以「同一故事、只换了人名/标题」也能查出来。<br>⚠️ 只在你这台设备上算，<b>不上传、不调用 AI、绝不自动删除</b>；宁可多列，由你判断。勾选后点底部删除才会生效。<br>某组你确认<b>其实不是重复</b>，点组标题右侧「🚫 不是重复」记下来，以后就不再冒出来（标记只存本机，可随时撤销）。<br>每篇都标了「有没有拆过文 / 加了元素 / 写了引文」，<b>优先删标「✅ 建议删这篇」的空白篇</b>；勾到有内容的会再提醒一次。</div>
     <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0 8px">
       <span id="dupSummary" style="font-size:12.5px;color:var(--sub)"></span>
       <span class="spacer" style="flex:1"></span>
@@ -884,6 +890,7 @@ html{ -webkit-text-size-adjust:100%; text-size-adjust:100%; }
     </div>
     <div id="dupRiskNote" class="dup-risk" style="display:none"></div>
     <div class="dup-wrap" id="dupResults"></div>
+    <div class="dup-ig-bar" id="dupIgBar" style="display:none"></div>
     <div class="modal-actions" style="align-items:center">
       <span id="dupSafeTip" style="font-size:11.5px;color:var(--sub);margin-right:auto"></span>
       <button class="btn danger" id="btnDupApply" disabled>🗑 删除选中（0 篇）</button>
@@ -2006,6 +2013,101 @@ function dupCommonSpan(normA,inter){
 }
 /* v39.46：算每篇的「附加成果」——已拆文报告数 / 元素标签名 / 引文条数，用来防止误删有内容的那篇。
    ctx 可传入 state（便于测试）；缺省时安全回退到全局 state；三份工作台没有 analyses，自动不算拆文。 */
+/* v39.54：「这几篇不是重复」——用户确认过的组合记下来，下次查重复自动跳过，不再反复冒出来。
+   存在 localStorage 独立键 dp_dup_ignore_v1：不进 state、不进同步包、绝不碰任何例文内容。
+   每条 = {k:"idA|idB", a, b, ta, tb, ts}；k 由两 id 排序拼接，保证正反两个方向都能匹配。 */
+var DUP_IG_KEY="dp_dup_ignore_v1";
+function dupIgAll(){
+  try{
+    var a=JSON.parse(localStorage.getItem(DUP_IG_KEY)||"[]");
+    if(!Array.isArray(a)) return [];
+    return a.filter(function(x){ return x && x.k; });
+  }catch(_){ return []; }
+}
+function dupIgSave(list){
+  try{ localStorage.setItem(DUP_IG_KEY, JSON.stringify((list||[]).slice(-600))); }catch(_){}
+}
+function dupPairKey(a,b){ a=String(a); b=String(b); return (a<b)?(a+"|"+b):(b+"|"+a); }
+/* 只看「两篇都还在」的标记：例文删了对应标记自动作废（返回未过滤时表示无例文列表可判，原样返回，绝不误清） */
+function dupIgLive(list, exs){
+  var arr=null;
+  if(exs && Array.isArray(exs)) arr=exs;
+  else if(typeof state!=="undefined" && state && Array.isArray(state.examples)) arr=state.examples;
+  if(!arr) return (list||[]).slice();
+  var have=new Set();
+  arr.forEach(function(e){ if(e && !e._deleted) have.add(String(e.id)); });
+  return (list||[]).filter(function(it){ return it && it.a!=null && it.b!=null && have.has(String(it.a)) && have.has(String(it.b)); });
+}
+function dupIgSet(){
+  var s=new Set();
+  dupIgAll().forEach(function(it){ if(it&&it.k) s.add(String(it.k)); });
+  return s;
+}
+/* 标记整组「不是重复」：把组里所有两两组合都记下来 */
+function dupMarkGroup(idx){
+  var g=(window.__dupGroups||[])[idx]; if(!g || !g.items || g.items.length<2) return;
+  var list=dupIgAll(), keys=new Set(list.map(function(x){ return String(x.k); }));
+  var ids=g.items.map(function(d){ return String(d.id); }), added=0;
+  for(var i=0;i<ids.length;i++) for(var j=i+1;j<ids.length;j++){
+    var k=dupPairKey(ids[i],ids[j]);
+    if(keys.has(k)) continue;
+    list.push({k:k, a:ids[i], b:ids[j],
+      ta:String((g.items[i]&&g.items[i].title)||""), tb:String((g.items[j]&&g.items[j].title)||""), ts:Date.now()});
+    keys.add(k); added++;
+  }
+  if(!added){ try{ if(typeof toast==="function") toast("这几篇已经在「不是重复」名单里了"); }catch(_){} return; }
+  dupIgSave(list);
+  try{ if(typeof toast==="function") toast("🚫 已记下：这 "+ids.length+" 篇不是重复，下次不再列出（弹窗底部可撤销）"); }catch(_){}
+  dupRescan();
+}
+function dupUnmarkOne(key){
+  dupIgSave(dupIgAll().filter(function(x){ return String(x.k)!==String(key); }));
+  try{ if(typeof toast==="function") toast("已撤销，这一组会重新参与检查"); }catch(_){}
+  dupRescan();
+}
+function dupUnmarkAll(){
+  dupIgSave([]);
+  try{ if(typeof toast==="function") toast("已清空全部「不是重复」标记"); }catch(_){}
+  dupRescan();
+}
+function dupRenderIgBar(){
+  var bar=document.getElementById("dupIgBar"); if(!bar) return;
+  var live=dupIgLive(dupIgAll());
+  if(!live.length){ bar.style.display="none"; bar.innerHTML=""; bar.removeAttribute("data-open"); return; }
+  var open=bar.getAttribute("data-open")==="1";
+  var h='<span>🚫 已标记「不是重复」'+live.length+' 组，查重复时会自动跳过</span>'+
+        '<button class="btn sm" data-igact="toggle" style="margin-left:auto">'+(open?"收起":"查看 / 撤销")+'</button>'+
+        (open?'<button class="btn sm" data-igact="clear">全部撤销</button>':'');
+  if(open){
+    h+='<div class="dup-ig-list" style="display:block">';
+    live.forEach(function(it){
+      h+='<div class="dup-ig-row"><span>'+esc(it.ta||"（篇目已删）")+' ↔ '+esc(it.tb||"（篇目已删）")+'</span>'+
+         '<button class="btn sm" data-igkey="'+esc(it.k)+'">撤销</button></div>';
+    });
+    h+='</div>';
+  }
+  bar.style.display="flex"; bar.innerHTML=h;
+}
+/* 重扫并重绘（标记/撤销后都走这里，保证分组与全局缓存同步） */
+function dupRescan(){
+  var box=document.getElementById("dupResults");
+  var S=(typeof state!=="undefined"&&state)?state:{};
+  try{
+    var all=dupIgAll();
+    if(S && Array.isArray(S.examples) && S.examples.length){   /* 有真实例文列表才清理失效标记，空/未登录绝不误清 */
+      var live=dupIgLive(all, S.examples);
+      if(live.length!==all.length) dupIgSave(live);
+    }
+  }catch(_){}
+  try{
+    var r=dupScanExamples((S&&S.examples)||[], S);
+    window.__dupGroups=r.groups;
+    dupRenderGroups(r);
+  }catch(e){
+    if(box) box.innerHTML='<div class="dup-empty">检查时出错：'+esc((e&&e.message)||String(e))+'</div>';
+  }
+}
+
 function dupFlags(e, ctx){
   var S=(ctx&&typeof ctx==="object")?ctx:((typeof state!=="undefined"&&state)?state:{});
   var out={anl:0,tagNames:[],intros:0,valuable:false};
@@ -2030,6 +2132,7 @@ function dupFlagsOf(id){
 /* 返回 {groups:[{cover,jac,inter,span,items:[{id,title,fileName,norm,createdAt,flags}]}], scanned:N}
    判定：正文汉字>=60、共同 5-gram>=20、较小篇覆盖率>=0.62、且最长连续共同片段>=30 字 —— 最后一关排除「同题材套话」误报 */
 function dupScanExamples(examples, ctx){
+  var _ig=dupIgSet();
   var docs=[];
   (examples||[]).forEach(function(e){
     if(!e || e._deleted) return;
@@ -2071,6 +2174,7 @@ function dupScanExamples(examples, ctx){
     if(cover<0.62) return;
     var span=dupCommonSpan(A.norm,inter);
     if(span.length<30) return;
+    if(_ig && _ig.has(dupPairKey(A.id,B.id))) return;   /* v39.54：用户标记过「不是重复」，直接跳过 */
     pairs.push({a:i,b:j,cover:cover,jac:jac,inter:n,span:span});
   });
   /* 连通分量：A~B、B~C 合并成「同一故事」的一组 */
@@ -2105,8 +2209,9 @@ function dupRenderGroups(r){
   var sum=document.getElementById("dupSummary");
   if(sum) sum.textContent="共比对 "+r.scanned+" 篇 · 发现 "+r.groups.length+" 组疑似重复";
   if(!r.groups.length){
-    box.innerHTML='<div class="dup-empty">✅ 没发现明显重复的例文。<br>判定比较严格：只有正文大段相同才会列出，避免把同题材的不同故事误报。你可以点「重新检查」再扫一次。</div>';
-    dupUpdateCount(); return;
+    var _igN=dupIgLive(dupIgAll()).length;
+    box.innerHTML='<div class="dup-empty">✅ 没发现明显重复的例文。'+(_igN?('<br>（另有 '+_igN+' 组是你标记过「不是重复」的，已自动跳过；可在下方撤销）'):'')+'<br>判定比较严格：只有正文大段相同才会列出，避免把同题材的不同故事误报。你可以点「重新检查」再扫一次。</div>';
+    dupRenderIgBar(); dupUpdateCount(); return;
   }
   var html="";
   r.groups.forEach(function(g,gi){
@@ -2116,7 +2221,8 @@ function dupRenderGroups(r){
     var keepN=fls.filter(function(f){ return f&&f.valuable; }).length;
     var canSuggest=(keepN>0 && keepN<g.items.length);   /* 组里既有有内容的、又有空白的，才给建议 */
     html+='<div class="dup-group">';
-    html+='<div class="dup-gh"><span class="dup-badge">#'+(gi+1)+' · 相似度 '+pct+'%</span><span class="dup-level">'+level+'</span><span class="dup-gmeta">共同 '+g.inter+' 处 · '+g.items.length+' 篇</span></div>';
+    html+='<div class="dup-gh"><span class="dup-badge">#'+(gi+1)+' · 相似度 '+pct+'%</span><span class="dup-level">'+level+'</span><span class="dup-gmeta">共同 '+g.inter+' 处 · '+g.items.length+' 篇</span>'+
+      '<button class="dup-ignore" data-igidx="'+gi+'" title="这几篇你确认不是重复？记下来，以后查重复自动跳过（可随时撤销）">🚫 不是重复</button></div>';
     html+='<div class="dup-span">📎 共同内容（节选）：「'+esc(g.span.slice(0,90))+(g.span.length>90?"…":"")+'」</div>';
     html+='<div class="dup-cols">';
     g.items.forEach(function(d,di){
@@ -2147,6 +2253,12 @@ function dupRenderGroups(r){
   });
   box.innerHTML=html;
   box.onchange=function(ev){ if(ev.target && ev.target.getAttribute && ev.target.getAttribute("data-del")!=null) dupUpdateCount(); };
+  box.onclick=function(ev){
+    var t=ev.target;
+    while(t && t!==box && !(t.getAttribute && t.getAttribute("data-igidx")!=null)) t=t.parentNode;
+    if(t && t!==box && t.getAttribute && t.getAttribute("data-igidx")!=null) dupMarkGroup(parseInt(t.getAttribute("data-igidx"),10));
+  };
+  dupRenderIgBar();
   dupUpdateCount();
 }
 function dupOpenCheck(){
@@ -2161,7 +2273,7 @@ function dupOpenCheck(){
   var tip=document.getElementById("dupSafeTip");
   if(tip) tip.textContent=(typeof trashPush==="function")?"删除后会进回收站，可找回":"删除后无法找回，请先确认";
   setTimeout(function(){
-    try{ dupRenderGroups(dupScanExamples((state&&state.examples)||[], state)); }
+    try{ dupRescan(); }
     catch(e){ if(box) box.innerHTML='<div class="dup-empty">检查时出错：'+esc((e&&e.message)||String(e))+'</div>'; }
   },30);
 }
@@ -2735,6 +2847,18 @@ $("#btnUploadExample").onclick=()=>{ uploadTarget="examples"; $("#fileExample").
 $("#btnCheckDupEx").onclick=dupOpenCheck;
 $("#btnDupRescan").onclick=dupOpenCheck;
 $("#btnDupClose").onclick=function(){ var m=document.getElementById("maskDup"); if(m) m.classList.remove("on"); };
+(function(){
+  var bar=document.getElementById("dupIgBar"); if(!bar) return;
+  bar.onclick=function(ev){
+    var t=ev.target;
+    while(t && t!==bar && !(t.getAttribute && (t.getAttribute("data-igact")!=null || t.getAttribute("data-igkey")!=null))) t=t.parentNode;
+    if(!t || t===bar) return;
+    var act=t.getAttribute("data-igact");
+    if(act==="toggle"){ bar.setAttribute("data-open", bar.getAttribute("data-open")==="1"?"0":"1"); dupRenderIgBar(); return; }
+    if(act==="clear"){ dupUnmarkAll(); return; }
+    var k=t.getAttribute("data-igkey"); if(k!=null) dupUnmarkOne(k);
+  };
+})();
 $("#btnDupApply").onclick=function(){ dupApplyDelete(this); };
 $("#btnUploadTutorial").onclick=()=>{ uploadTarget="tutorials"; $("#fileTutorial").click(); };
 $("#fileExample").onchange=(ev)=>onFilesPicked(ev,"examples");
@@ -3941,7 +4065,7 @@ function hardRefresh(){
 </script>
 <script>
 (function(){
-  var APP_VERSION = "v39.52";
+  var APP_VERSION = "v39.54";
   function addBadge(){
     try{
       if(document.getElementById('appVerBadge')) return;
