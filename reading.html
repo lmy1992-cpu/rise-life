@@ -641,10 +641,11 @@ html{ -webkit-text-size-adjust:100%; text-size-adjust:100%; }
       var key = normTitle(b.title) || ("id:"+(b.id||JSON.stringify(b)));
       var ex = map[key];
       if(!ex){ map[key]=b; return; }
-      if(b._deleted && !ex._deleted){ map[key]=b; return; }        // 删除标记优先
-      if(!b._deleted && ex._deleted){ map[key]=b; return; }        // 允许重新添加（活书优先于墓碑）
-      if((b._mod||0) > (ex._mod||0)){ absorb(b, ex); map[key]=b; }  // _mod 更新者胜
-      else if((b._mod||0)===(ex._mod||0) && ck(b)>ck(ex)){ absorb(b, ex); map[key]=b; } // 字段更全者胜
+      /* v39.58：同名书一律按修改时间裁决，删除标记不再无条件优先。
+         删除时墓碑 _mod 由 _nextMod() 抬到最新 → 删除照常生效；
+         删除后重新添加同名书，新书 _mod 更晚 → 新书胜出，不会被旧墓碑吃掉。 */
+      if((b._mod||0) > (ex._mod||0)){ absorb(b, ex); map[key]=b; }
+      else if((b._mod||0)===(ex._mod||0) && (ck(b)>ck(ex) || (ex._deleted && !b._deleted))){ absorb(b, ex); map[key]=b; }
       else absorb(ex, b);
     });
     state.books = Object.keys(map).map(function(k){ return map[k]; });
@@ -1037,7 +1038,15 @@ html{ -webkit-text-size-adjust:100%; text-size-adjust:100%; }
     var st=$("fStatus").value||"reading"; b.status = st;
     if(st==="done" && !b.finishedAt) b.finishedAt=Date.now();
     b.owned=$("fOwned").checked;
+    /* v39.58：重新添加同名书时，确保时间戳比旧「已删除」墓碑更新，避免被去重误吃掉 */
     b._mod=Date.now();
+    if(!editingId){
+      try{
+        var _nm=normTitle(title), _mx=0;
+        (state.books||[]).forEach(function(x){ if(x&&x._deleted&&normTitle(x.title)===_nm){ var m=x._mod||0; if(m>=_mx)_mx=m+1; } });
+        if(_mx>b._mod) b._mod=_mx;
+      }catch(e){}
+    }
     // 同步到题材/国籍管理（若新值不在列表则补入）
     if(b.genre && state.genres.indexOf(b.genre)<0) state.genres.push(b.genre);
     if(b.nation && state.nations.indexOf(b.nation)<0) state.nations.push(b.nation);
