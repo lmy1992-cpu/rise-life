@@ -339,6 +339,23 @@ if('serviceWorker' in navigator){window.addEventListener('load',function(){navig
   .cc-undo-inline:hover{color:#B06A85}
   .cc-undo-confirm{color:#D9534F;font-weight:800}
   .cc-undo-inline.confirm{color:#D9534F;font-weight:800}
+  /* v39.60 签到归档箱 */
+  .cc-arch{color:#8B7BB0}
+  .cc-arch:hover{color:#6E5C96}
+  .ck-archive{margin-top:18px}
+  .ck-archive:empty{display:none}
+  .ck-arch-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#F7F3EE;border:1.5px dashed #E6D9C8;border-radius:16px;padding:11px 16px;cursor:pointer;font-family:var(--font-cute,inherit);font-weight:800;font-size:13px;color:#8A7660;transition:.15s}
+  .ck-arch-bar:hover{background:#F2ECE3;border-color:#DCCCB6}
+  .ck-arch-tog{font-size:12px;opacity:.85;font-weight:700}
+  .ck-arch-list{margin-top:10px;display:flex;flex-direction:column;gap:8px}
+  .ck-arch-row{display:flex;align-items:center;gap:10px;background:#FFFCF6;border:1.5px solid #F0E4D4;border-radius:14px;padding:9px 12px;font-family:var(--font-cute,inherit)}
+  .ck-arch-ava{width:34px;height:34px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;background:#F5EDE3;color:#A08A72;font-size:18px;line-height:1;overflow:hidden}
+  .ck-arch-ava img{width:100%;height:100%;object-fit:cover}
+  .ck-arch-info{flex:1;min-width:0}
+  .ck-arch-name{font-weight:800;font-size:13.5px;color:#5A4530;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .ck-arch-meta{font-size:11.5px;color:#9C8B78;margin-top:2px}
+  .ck-arch-acts{display:flex;gap:6px;flex:none}
+  .ck-arch-acts .btn{padding:4px 9px;font-size:11.5px;border-radius:9px;line-height:1.25}
   .cc-makeup{color:#E0913A;cursor:pointer;margin-left:5px;text-decoration:underline;text-underline-offset:2px}
   .cc-makeup:hover{color:#C9772A}
   .cc-stamp{display:none}
@@ -863,7 +880,8 @@ html{ -webkit-text-size-adjust:100%; text-size-adjust:100%; }
     <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px">
       <button class="btn primary" onclick="saveAppEdit()">保存</button>
       <button class="btn" onclick="closeMask('appEditMask')">取消</button>
-      <button class="btn" style="color:#c0392b;margin-left:auto" onclick="delAppFromEdit()">删除此项</button>
+      <button class="btn" style="margin-left:auto" onclick="archiveAppFromEdit()">📦 归档此项</button>
+      <button class="btn" style="color:#c0392b" onclick="delAppFromEdit()">删除此项</button>
     </div>
   </div>
 </div>
@@ -943,7 +961,7 @@ navCfg = navCfg.filter(function(x){ return ["inbox","timeline","mood","recycle"]
   }
 })();
 
-const APP_VERSION = "v39.59";
+const APP_VERSION = "v39.60";
 // ===== 健壮存储层：localStorage 不可用时自动回退 IndexedDB（防止刷新丢数据）=====
 // 内部状态挂在 window 上，避免跨 <script> 块时 let 的暂时性死区（TDZ）报错
 // —— 存储层 v2：每条记录带写入时间戳，读取/合并时"取最新"，杜绝旧空值覆盖新数据 ——
@@ -2317,8 +2335,13 @@ function meLastDay(ds){
 function meIsActive(ds){ var p=String(ds||todayStr()).split("-"); return (+p[2])===meLastDay(ds); }
 function meDaysLeft(){ var p=String(todayStr()).split("-"); return meLastDay()-(+p[2]); }
 function ckIsMonthApp(a){ return !!(a && a.freq==="monthend"); }
-function ckDailyApps(){ return ((store.checkin&&store.checkin.apps)||[]).filter(function(a){ return !ckIsMonthApp(a); }); }
-function ckActiveApps(){ return meIsActive()? ((store.checkin&&store.checkin.apps)||[]).slice() : ckDailyApps(); }
+/* v39.60 签到归档：app 加 archived:true = "暂时不签了"。不删任何数据、历史全留、随时还原。
+   归档项不进列表 / 不进红点 / 不进一键签到与补签 / 不拉低签到率；周报「签到次数」按历史照算。 */
+function ckIsArchived(a){ return !!(a && a.archived); }
+function ckLiveApps(){ return ((store.checkin&&store.checkin.apps)||[]).filter(function(a){ return !ckIsArchived(a); }); }
+function ckArchivedApps(){ return ((store.checkin&&store.checkin.apps)||[]).filter(function(a){ return ckIsArchived(a); }); }
+function ckDailyApps(){ return ((store.checkin&&store.checkin.apps)||[]).filter(function(a){ return !ckIsArchived(a) && !ckIsMonthApp(a); }); }
+function ckActiveApps(){ return (meIsActive()? ((store.checkin&&store.checkin.apps)||[]).slice() : ckDailyApps()).filter(function(a){ return !ckIsArchived(a); }); }
 function dueCheckins(){
   return ckActiveApps().filter(function(a){
     if(!a.last) return true;
@@ -2332,16 +2355,17 @@ function renderCheckin(){
   const _meToday=meIsActive(), _meLeft=meDaysLeft();
   box.innerHTML =
     '<div class="chk-head"><div><div class="t">📅 每日签到</div><div class="sub">每天点一下，养出连签小习惯</div><div class="bar"><i id="chkBar" style="width:0%"></i></div></div><div class="num" id="chkNum">0/0</div></div>'+
-    '<p style="color:var(--sub);font-size:12px;margin:0 0 12px">💡 拖动卡片可自由排序；hover 右上角可编辑 / 删除；已签到可撤销（点一下再点一次确认），昨天漏签可补签。带 🌙 的是「仅每月最后一天」项，平时不算签到数量，只在月末当天才需要签。</p>'+
+    '<p style="color:var(--sub);font-size:12px;margin:0 0 12px">💡 拖动卡片可自由排序；hover 右上角可编辑 / 删除；已签到可撤销（点一下再点一次确认），昨天漏签可补签。带 🌙 的是「仅每月最后一天」项，平时不算签到数量，只在月末当天才需要签。暂时不用的项点卡片上的 📦 归档，下方「归档箱」可随时还原。</p>'+
     '<div style="display:flex;gap:10px;margin-bottom:16px;flex-wrap:wrap;align-items:center">'+
       '<button class="btn primary" onclick="openCheckinAdd()">＋ 添加签到项</button>'+
       '<button class="btn" onclick="checkinAllToday()">⚡ 一键签到</button>'+
       '<button class="btn" onclick="makeupAllYesterday()">📝 一键补签（昨天）</button>'+
-    '</div><div id="chkGrid" class="chk-grid"></div>';
+    '</div><div id="chkGrid" class="chk-grid"></div><div id="chkArchive" class="ck-archive"></div>';
   const grid=$("chkGrid");
-  if(!store.checkin.apps.length) grid.innerHTML='<div class="empty"><div class="big">📅</div>还没有要签到的 App<br>加上你每天要签到的，避免忘记</div>';
+  if(!ckLiveApps().length) grid.innerHTML='<div class="empty"><div class="big">📅</div>'+(ckArchivedApps().length?'签到项都收进归档箱了<br>点下面的「📦 归档箱」可以还原':'还没有要签到的 App<br>加上你每天要签到的，避免忘记')+'</div>';
   let doneCnt=0;
   store.checkin.apps.forEach(function(a, idx){
+    if(ckIsArchived(a)) return;                 // 归档项不进列表（数据仍在，归档箱里可还原）
     const isME = ckIsMonthApp(a);
     const idle = isME && !_meToday;             // 月末专属项，非月末当天 = 休眠
     const due = !idle && a.last!==todayStr();   // 休眠项永远不算「待签」
@@ -2362,6 +2386,7 @@ function renderCheckin(){
       '<div class="cc-acts">'+
         '<button class="cc-edit" title="编辑" onclick="event.stopPropagation();editApp(\''+a.id+'\')">✏️</button>'+
         (idle?'':(due?'':'<button class="cc-undo'+(pendingUndoId===a.id?' cc-undo-confirm':'')+'" title="'+(pendingUndoId===a.id?'再点一次确认撤销':'撤销今天签到')+'" onclick="event.stopPropagation();undoCheckin(\''+a.id+'\')">'+(pendingUndoId===a.id?'确认':'↩️')+'</button>'))+
+        '<button class="cc-arch" title="归档（暂时不签了，记录保留）" onclick="event.stopPropagation();archiveApp(\''+a.id+'\')">📦</button>'+
         '<button class="cc-del" title="删除" onclick="event.stopPropagation();delApp(\''+a.id+'\')">🗑</button>'+
       '</div>'+
       '<div class="cc-ava">'+(a.img?'<img class="cc-img" src="'+esc(a.img)+'" alt="">':esc(a.icon||initial))+'</div>'+
@@ -2385,6 +2410,7 @@ function renderCheckin(){
   const bar=$("chkBar"), num=$("chkNum");
   if(bar) bar.style.width=(total?Math.round(doneCnt/total*100):0)+'%';
   if(num) num.textContent=doneCnt+'/'+total;
+  renderCkArchive();
 }
 let pendingAddImg=null;
 function onAddImgSelected(input){
@@ -2531,6 +2557,48 @@ function delApp(id){
   store.checkin.apps=store.checkin.apps.filter(x=>x.id!==id); persist(CHECKIN_KEY, store.checkin); renderCheckin(); renderNav();
 }
 function delAppFromEdit(){ const id=editAppId; closeMask("appEditMask"); if(id) delApp(id); }
+
+/* ===== v39.60 签到归档箱 ===== */
+let ckArchOpen=false;
+function archiveApp(id){
+  const a=store.checkin.apps.find(x=>x.id===id); if(!a) return;
+  if(ckIsArchived(a)) return;
+  if(!confirm('把「'+(a.name||'')+'」收进归档箱？\n\n归档后它不再出现在签到列表，也不算进签到率；\n历史签到记录和连签天数都会留着，随时可以还原。')) return;
+  a.archived=true; a.archivedAt=todayStr(); a._mod=Date.now();   // _mod 让归档状态能同步到其他设备
+  ckArchOpen=true;                                               // 归档后自动展开，让用户看到它去哪了
+  persist(CHECKIN_KEY, store.checkin); renderCheckin(); renderNav();
+  shellToast('📦 「'+(a.name||'')+'」已归档，点下方「归档箱」可还原');
+}
+function archiveAppFromEdit(){ const id=editAppId; closeMask("appEditMask"); if(id) archiveApp(id); }
+function unarchiveApp(id){
+  const a=store.checkin.apps.find(x=>x.id===id); if(!a) return;
+  a.archived=false; a.archivedAt=null; a._mod=Date.now();
+  persist(CHECKIN_KEY, store.checkin); renderCheckin(); renderNav();
+  shellToast('↩️ 「'+(a.name||'')+'」已还原到签到列表');
+}
+function delArchivedApp(id){
+  const a=store.checkin.apps.find(x=>x.id===id); if(!a) return;
+  if(!confirm('确定永久删除归档项「'+(a.name||'')+'」？\n它的全部签到历史会一起删掉，不能恢复。')) return;
+  store.checkin.apps=store.checkin.apps.filter(x=>x.id!==id);
+  persist(CHECKIN_KEY, store.checkin); renderCheckin(); renderNav();
+}
+function toggleCkArchive(){ ckArchOpen=!ckArchOpen; renderCkArchive(); }
+function renderCkArchive(){
+  const host=$("chkArchive"); if(!host) return;
+  const arr=ckArchivedApps();
+  if(!arr.length){ ckArchOpen=false; host.innerHTML=""; return; }
+  let rows=arr.map(function(a){
+    const n=(a.dates||[]).length;
+    const initial=(a.name||"?").trim().charAt(0);
+    return '<div class="ck-arch-row">'+
+      '<div class="ck-arch-ava">'+(a.img?'<img src="'+esc(a.img)+'" alt="">':esc(a.icon||initial))+'</div>'+
+      '<div class="ck-arch-info"><div class="ck-arch-name">'+esc(a.name)+'</div><div class="ck-arch-meta">'+n+' 次'+(a.last?' · 最后 '+esc(String(a.last).slice(5)):'')+'</div></div>'+
+      '<div class="ck-arch-acts"><button class="btn" title="还原到签到列表" onclick="unarchiveApp(\''+a.id+'\')">还原</button><button class="btn" title="永久删除" style="color:#c0392b" onclick="delArchivedApp(\''+a.id+'\')">删除</button></div>'+
+    '</div>';
+  }).join("");
+  host.innerHTML='<div class="ck-arch-bar" onclick="toggleCkArchive()"><span>📦 归档箱 · '+arr.length+' 项</span><span class="ck-arch-tog">'+(ckArchOpen?'收起 ▴':'展开 ▾')+'</span></div>'+
+    (ckArchOpen?('<div class="ck-arch-list">'+rows+'</div>'):'');
+}
 
 /* ============ 游戏人生 ============ */
 /* v39.06：升级规则可配置——mode:"sqrt" 累计门槛=(Lv-1)²×coef（默认，越升越难）| "flat"=(Lv-1)×coef（每级固定）；reward=升级奖励（发游戏人生金币） */
