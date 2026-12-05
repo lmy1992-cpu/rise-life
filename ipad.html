@@ -24,45 +24,87 @@ if('serviceWorker' in navigator){window.addEventListener('load',function(){navig
   })();
 </script>
 <script>
-  // 白屏兜底：4 秒后若没有任何可见内容，先尝试切回人生概览，再不行才显示强制刷新按钮
+  // 白屏兜底：只有页面迟迟渲染不出来才提示。先自己救一次，确认两次仍空白才弹；页面一有内容立刻撤掉。
   (function(){
     if(window.__wsGuard) return; window.__wsGuard=1;
+    var T0=Date.now(), MIN_BLANK=8000;   // 只有连续空白够久才认定真异常
     function doRecover(){
       try{ if(typeof hardRefresh==='function'){ hardRefresh(); return; } }catch(e){}
       var u=location.href.split('#')[0].replace(/[?&]_r=\d+/g,'');
       var sep=u.indexOf('?')>-1?'&':'?';
       location.href=u+sep+'_r='+Date.now();
     }
-    function check(){
-      var on=document.querySelector('.native.on');
-      var app=document.querySelector('.app');
-      var ok=(on && on.offsetHeight>0) || (app && app.offsetHeight>0 && getComputedStyle(app).display!=='none');
-      var _bx=document.getElementById('__wsRecover');
-      if(_bx){ if(ok) _bx.remove(); return; }   // v39.61 页面其实已渲染 → 撤掉误报浮层
-      if(ok) return;
-      // 先尝试切回首页（有时首次渲染没出来，切一下就好）
-      try{ if(typeof go==='function') go('overview'); }catch(e){}
-      on=document.querySelector('.native.on');
-      ok=(on && on.offsetHeight>0) || (app && app.offsetHeight>0 && getComputedStyle(app).display!=='none');
-      if(ok) return;
+    function rerender(){
+      try{
+        if(typeof window.__applyMobileMode==='function') window.__applyMobileMode();
+        if(typeof go==='function'){ var k=(typeof curKey!=='undefined'&&curKey)?curKey:'overview'; go(k); }
+      }catch(e){}
+    }
+    function hasContent(){
+      try{
+        var on=document.querySelector('.native.on');
+        var app=document.querySelector('.app');
+        if(on && on.offsetHeight>0) return true;
+        if(app && app.offsetHeight>0 && getComputedStyle(app).display!=='none') return true;
+      }catch(e){}
+      return false;
+    }
+    function dropBox(){
+      var bx=document.getElementById('__wsRecover');
+      if(bx && bx.parentNode) bx.parentNode.removeChild(bx);
+    }
+    function buildRecover(){
+      if(hasContent()) return;
+      if(document.getElementById('__wsRecover')) return;
       var d=document.createElement('div'); d.id='__wsRecover';
       d.style.cssText='position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#FBF6EC;z-index:99999;flex-direction:column;gap:12px;padding:22px;text-align:center;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif';
       d.innerHTML='<div style="font-size:42px">🔄</div><div style="font-size:17px;color:#4a3f35;font-weight:600">页面加载异常</div><div style="font-size:13px;color:#9a8c7a;max-width:260px;line-height:1.5">缓存可能导致空白，点下方按钮强制刷新（不会丢数据）</div><button id="__wsRecoverBtn" style="padding:12px 26px;border:none;border-radius:24px;background:#FF8E72;color:#fff;font-size:15px;font-weight:600;margin-top:4px">强制刷新</button>';
-      var recoverBtn=d.querySelector('button');
-      recoverBtn.addEventListener('click', doRecover);
-      recoverBtn.addEventListener('touchend', function(e){ e.preventDefault(); e.stopPropagation(); doRecover(); });
+      var btn=d.querySelector('button');
+      btn.addEventListener('click', doRecover);
+      btn.addEventListener('touchend', function(e){ e.preventDefault(); e.stopPropagation(); doRecover(); });
       if(document.body) document.body.appendChild(d);
-      else document.addEventListener('DOMContentLoaded',function(){ document.body.appendChild(d); });
-      // v39.61：这层提示只是兜底——页面后来渲染出来了就自动撤掉，避免「有内容却提示加载异常」把界面全挡住
+      else document.addEventListener('DOMContentLoaded',function(){ if(document.body && !hasContent()) document.body.appendChild(d); });
+      // 页面后来渲染出来了就立刻撤掉，避免「有内容却提示加载异常」把界面全挡住
       var _rcT=setInterval(function(){
-        var bd=document.getElementById('__wsRecover'); if(!bd){ clearInterval(_rcT); return; }
-        var _on=document.querySelector('.native.on'), _ap=document.querySelector('.app');
-        var _ok=(_on && _on.offsetHeight>0) || (_ap && _ap.offsetHeight>0 && getComputedStyle(_ap).display!=='none');
-        if(_ok){ clearInterval(_rcT); if(bd.parentNode) bd.parentNode.removeChild(bd); }
-      },800);
-      setTimeout(function(){ clearInterval(_rcT); }, 30000);
+        var bd=document.getElementById('__wsRecover');
+        if(!bd){ clearInterval(_rcT); return; }
+        if(hasContent()){ clearInterval(_rcT); if(bd.parentNode) bd.parentNode.removeChild(bd); }
+      },300);
+      setTimeout(function(){ clearInterval(_rcT); }, 60000);
     }
-    setTimeout(check, 4000);
+    function check(){
+      var bx=document.getElementById('__wsRecover');
+      if(bx){ if(hasContent()) dropBox(); return; }
+      if(hasContent()) return;
+      // 先自己救一次（切回首页/重算布局），有时候只是首屏没画出来
+      rerender();
+      if(hasContent()) return;
+      // 页面从打开到现在还不到 8 秒 → 慢网首屏，再等等（避免内容都快出来了还弹提示）
+      var _el=Date.now()-T0;
+      if(_el<MIN_BLANK){ setTimeout(check, MIN_BLANK-_el+50); return; }
+      if(window.__wsGuardPending) return;
+      window.__wsGuardPending=1;
+      // 再等 1.6 秒确认一次：只有仍然空白才弹提示（慢网首屏能避开误报）
+      setTimeout(function(){
+        window.__wsGuardPending=0;
+        if(document.getElementById('__wsRecover')) return;
+        if(hasContent()) return;
+        buildRecover();
+      }, 1600);
+    }
+    // 用户第一次操作（触摸/滚动/改窗口大小）时，如果还是空白就自己重绘一次
+    var fixed=false;
+    function onFirstInteract(){ if(fixed) return; fixed=true; if(!hasContent()) rerender(); setTimeout(check, 800); }
+    ['touchstart','scroll','resize'].forEach(function(ev){ try{ window.addEventListener(ev, onFirstInteract, {passive:true}); }catch(e){} });
+    // 资源全部加载完再保底渲染一次
+    try{ window.addEventListener('load', function(){ rerender(); setTimeout(check, 1500); }); }catch(e){}
+    // 首屏给足时间：单文件大 + 加密库，慢网首屏可能要 6~8 秒
+    setTimeout(check, 8000);
+    // 长轮询兜底：万一上面的定时器被系统挂起，每 3 秒再查一眼
+    setInterval(function(){
+      var bx=document.getElementById('__wsRecover');
+      if(bx){ if(hasContent()) dropBox(); }
+    }, 3000);
   })();
 </script>
 <script src="crypto-js.min.js"></script>
@@ -837,7 +879,7 @@ navCfg = navCfg.filter(function(x){ return x.key!=="duanpian"; });
 // 迁移：v36 起把 灵感收件箱/时间轴/心情日记/回收站 收进「每日待办」与「人生概览」，移除独立侧栏大模块
 navCfg = navCfg.filter(function(x){ return ["inbox","timeline","mood","recycle"].indexOf(x.key)<0; });
 
-const APP_VERSION = "v39.61";
+const APP_VERSION = "v39.62";
 // ===== 健壮存储层：localStorage 不可用时自动回退 IndexedDB（防止刷新丢数据）=====
 // 内部状态挂在 window 上，避免跨 <script> 块时 let 的暂时性死区（TDZ）报错
 // —— 存储层 v2：每条记录带写入时间戳，读取/合并时"取最新"，杜绝旧空值覆盖新数据 ——
