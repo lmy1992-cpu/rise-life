@@ -37,7 +37,9 @@ if('serviceWorker' in navigator){window.addEventListener('load',function(){navig
       var on=document.querySelector('.native.on');
       var app=document.querySelector('.app');
       var ok=(on && on.offsetHeight>0) || (app && app.offsetHeight>0 && getComputedStyle(app).display!=='none');
-      if(ok || document.getElementById('__wsRecover')) return;
+      var _bx=document.getElementById('__wsRecover');
+      if(_bx){ if(ok) _bx.remove(); return; }   // v39.61 页面其实已渲染 → 撤掉误报浮层
+      if(ok) return;
       // 先尝试切回首页（有时首次渲染没出来，切一下就好）
       try{ if(typeof go==='function') go('overview'); }catch(e){}
       on=document.querySelector('.native.on');
@@ -51,6 +53,14 @@ if('serviceWorker' in navigator){window.addEventListener('load',function(){navig
       recoverBtn.addEventListener('touchend', function(e){ e.preventDefault(); e.stopPropagation(); doRecover(); });
       if(document.body) document.body.appendChild(d);
       else document.addEventListener('DOMContentLoaded',function(){ document.body.appendChild(d); });
+      // v39.61：这层提示只是兜底——页面后来渲染出来了就自动撤掉，避免「有内容却提示加载异常」把界面全挡住
+      var _rcT=setInterval(function(){
+        var bd=document.getElementById('__wsRecover'); if(!bd){ clearInterval(_rcT); return; }
+        var _on=document.querySelector('.native.on'), _ap=document.querySelector('.app');
+        var _ok=(_on && _on.offsetHeight>0) || (_ap && _ap.offsetHeight>0 && getComputedStyle(_ap).display!=='none');
+        if(_ok){ clearInterval(_rcT); if(bd.parentNode) bd.parentNode.removeChild(bd); }
+      },800);
+      setTimeout(function(){ clearInterval(_rcT); }, 30000);
     }
     setTimeout(check, 4000);
   })();
@@ -827,7 +837,7 @@ navCfg = navCfg.filter(function(x){ return x.key!=="duanpian"; });
 // 迁移：v36 起把 灵感收件箱/时间轴/心情日记/回收站 收进「每日待办」与「人生概览」，移除独立侧栏大模块
 navCfg = navCfg.filter(function(x){ return ["inbox","timeline","mood","recycle"].indexOf(x.key)<0; });
 
-const APP_VERSION = "v39.60";
+const APP_VERSION = "v39.61";
 // ===== 健壮存储层：localStorage 不可用时自动回退 IndexedDB（防止刷新丢数据）=====
 // 内部状态挂在 window 上，避免跨 <script> 块时 let 的暂时性死区（TDZ）报错
 // —— 存储层 v2：每条记录带写入时间戳，读取/合并时"取最新"，杜绝旧空值覆盖新数据 ——
