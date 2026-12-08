@@ -679,7 +679,7 @@ html{ -webkit-text-size-adjust:100%; text-size-adjust:100%; }
         <h2>一、例文</h2>
         <span class="hint">上传 Word(.docx) 或 txt，将收录为「例文」；点开任一篇可编辑 / 下载原文 / 删除</span>
         <span class="spacer"></span>
-        <input type="text" id="exSearch" placeholder="🔍 搜索例文标题 / 文件名" style="min-width:160px;padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--text);font-size:13px;margin-right:8px" />
+        <input type="text" id="exSearch" placeholder="🔍 搜索标题 / 正文 / 文件名" style="min-width:160px;padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--text);font-size:13px;margin-right:8px" />
         <button class="btn sm btnFilter" id="btnFilterExamples">⚲ 元素筛选</button>
         <button class="btn primary" id="btnUploadExample">+ 上传例文（可批量）</button>
         <button class="btn sm" id="btnCheckDupEx" title="扫描例文正文，找出内容重复的篇目（名字改了也能查出来），由你决定删哪篇" style="border-color:var(--brand);color:var(--brand);font-weight:600">🔍 查重复</button>
@@ -1988,10 +1988,32 @@ $("#btnNavReset").onclick=()=>{
 };
 
 /* ---------- 一、例文 ---------- */
+/* ===== v39.63 例文全文搜索：正文也参与匹配 =====
+   正文小写缓存按 id 复用，正文变了自动重算；缓存总量超过 12MB 自动清空，避免吃内存。
+   纯本机计算，不联网、不碰云端、不改任何数据。 ===== */
+const _exBodyCache=new Map();
+let _exBodyCacheSize=0;
+function exBodyLower(e){
+  try{
+    const src=(e&&e.content!=null)?String(e.content):String((e&&e.text)||"");
+    const cid=(e&&e.id)||"";
+    const hit=cid?_exBodyCache.get(cid):null;
+    if(hit && hit.src===src) return hit.low;
+    const low=src.toLowerCase();
+    if(cid){
+      _exBodyCache.set(cid,{src:src,low:low});
+      _exBodyCacheSize+=src.length*2;
+      if(_exBodyCacheSize>12e6){ _exBodyCache.clear(); _exBodyCacheSize=src.length*2; _exBodyCache.set(cid,{src:src,low:low}); }
+    }
+    return low;
+  }catch(_){ return ""; }
+}
 function matchesSearch(e){
+  if(!e) return false;
   if(!exSearchKeyword) return true;
   const kw=exSearchKeyword;
-  return ((e.title||"").toLowerCase().includes(kw)) || ((e.fileName||"").toLowerCase().includes(kw));
+  if(((e.title||"").toLowerCase().includes(kw)) || ((e.fileName||"").toLowerCase().includes(kw))) return true;
+  return exBodyLower(e).indexOf(kw)>=0;
 }
 /* ===== v39.44 例文重复检查：按正文比对，名字/标题不同也能识别 ===== */
 /* 纯本地计算，不联网、不调 AI、不改动数据；只有用户勾选并二次确认才调用 save() */
@@ -2436,7 +2458,8 @@ function renderExamples(){
     const card=document.createElement("div"); card.className="card";
     const no=list.indexOf(e)+1;
     const tags=(e.tags||[]).map(id=>{const t=tagById(id);return t?'<span class="tagmini">'+esc(t.name)+'</span>':"";}).join("");
-    const snipSrc=(e.content||"").split("\n").slice(0,4).join("\n");
+    let snipSrc=(e.content||"").split("\n").slice(0,4).join("\n");
+    if(exSearchKeyword){ try{ const _lo=exBodyLower(e); const _ix=_lo.indexOf(exSearchKeyword); const _tHit=((e.title||"").toLowerCase().includes(exSearchKeyword))||((e.fileName||"").toLowerCase().includes(exSearchKeyword)); if(_ix>=0 && !_tHit){ const _full=String(e.content!=null?e.content:((e.text)||"")); const _s=Math.max(0,_ix-24); snipSrc=(_s>0?"…":"")+_full.slice(_s,_ix+exSearchKeyword.length+60)+(_full.length>_ix+exSearchKeyword.length+60?"…":""); } }catch(_){} }
     card.innerHTML='<div class="chead"><span class="cno">#'+no+'</span><h3>'+esc(e.title)+'</h3></div>'+
       '<p class="snip">'+(esc(snipSrc||"")||"（暂无正文")+')</p>'+
       '<div class="meta">'+tags+(aiHasContent(e.ai)?'<span class="ai-badge">🤖 已分析</span>':"")+'<span>'+esc(e.fileName||"")+'</span><span class="ctime">添加 '+fmtDate(e.createdAt)+'</span></div>';
@@ -2958,7 +2981,7 @@ $("#btnDupApply").onclick=function(){ dupApplyDelete(this); };
 $("#btnUploadTutorial").onclick=()=>{ uploadTarget="tutorials"; $("#fileTutorial").click(); };
 $("#fileExample").onchange=(ev)=>onFilesPicked(ev,"examples");
 $("#fileTutorial").onchange=(ev)=>onFilesPicked(ev,"tutorials");
-const exSearchEl=$("#exSearch"); if(exSearchEl){ exSearchEl.oninput=(e)=>{ exSearchKeyword=e.target.value.trim().toLowerCase(); renderExamples(); }; }
+const exSearchEl=$("#exSearch"); if(exSearchEl){ let _exSt=null; exSearchEl.oninput=(e)=>{ const _v=e.target.value.trim().toLowerCase(); clearTimeout(_exSt); if(!_v){ exSearchKeyword=""; exPage=1; renderExamples(); return; } _exSt=setTimeout(()=>{ exSearchKeyword=_v; exPage=1; renderExamples(); },250); }; }
 $$(".btnFilter").forEach(b=>b.onclick=openExFilter);
 $("#btnExFilterClose").onclick=()=>$("#maskExFilter").classList.remove("on");
 $("#btnClearFilter2").onclick=()=>{ filterSel=[]; renderFilterChips(); updateFilterBtns(); renderAll(); };
@@ -4160,7 +4183,7 @@ function hardRefresh(){
 </script>
 <script>
 (function(){
-  var APP_VERSION = "v39.62";
+  var APP_VERSION = "v39.63";
   function addBadge(){
     try{
       if(document.getElementById('appVerBadge')) return;
