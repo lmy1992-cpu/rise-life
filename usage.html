@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>资源点消耗面板 · 小日子</title>
+<meta name="theme-color" content="#FF8E72">
+<style>
+:root{
+  --brand:#FF8E72; --brand-soft:#FFE7DE; --bg:#FFFBF7; --card:#FFFFFF;
+  --ink:#3A322C; --sub:#8A7C72; --line:#F0E6DD; --safe:#5FA86A; --warn:#E8A33D; --danger:#D9534F;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{
+  margin:0;background:var(--bg);color:var(--ink);
+  font-family:"YouYuan","PingFang SC","Microsoft YaHei UI",sans-serif;
+  padding:20px 16px 40px;line-height:1.6;
+}
+.wrap{max-width:760px;margin:0 auto}
+h1{font-size:20px;font-weight:600;margin:0 0 4px}
+.sub{font-size:12.5px;color:var(--sub);margin:0 0 18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;margin-bottom:14px}
+.big{font-size:38px;font-weight:600;line-height:1.1;letter-spacing:-1px}
+.big small{font-size:14px;font-weight:400;color:var(--sub);letter-spacing:0}
+.bar{height:10px;border-radius:99px;background:#F3EAE2;overflow:hidden;margin-top:14px}
+.bar > i{display:block;height:100%;border-radius:99px;background:var(--brand);transition:width .5s}
+.row{display:flex;justify-content:space-between;font-size:12.5px;color:var(--sub);margin-top:8px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.mini{background:#FFF8F3;border:1px solid var(--line);border-radius:14px;padding:13px 14px}
+.mini .lb{font-size:12px;color:var(--sub)}
+.mini .vl{font-size:22px;font-weight:600;margin-top:4px}
+.mini .ex{font-size:11.5px;color:var(--sub);margin-top:3px}
+h2{font-size:14.5px;font-weight:600;margin:0 0 12px}
+.bars{display:flex;flex-direction:column;gap:11px}
+.bl{display:flex;justify-content:space-between;font-size:13px;margin-bottom:5px}
+.bl b{font-weight:600}
+.bl span{color:var(--sub);font-size:12.5px}
+.track{height:9px;border-radius:99px;background:#F3EAE2;overflow:hidden}
+.track > i{display:block;height:100%;border-radius:99px}
+.note{font-size:12.5px;color:var(--sub);background:#FFF8F3;border-radius:12px;padding:12px 14px;line-height:1.75}
+.note b{color:var(--ink);font-weight:600}
+.tagline{display:inline-block;font-size:11.5px;padding:2px 9px;border-radius:99px;background:var(--brand-soft);color:#B4553A;margin-left:6px;vertical-align:2px}
+.state{font-size:12.5px;color:var(--sub);text-align:center;padding:20px}
+.warnbox{border-color:#F3D9A8;background:#FFFCF4}
+.warnbox h2{color:#A9741F}
+ul.dl{margin:8px 0 0;padding-left:18px;font-size:12.5px;color:var(--sub)}
+ul.dl li{margin:3px 0}
+.foot{text-align:center;font-size:11.5px;color:#B7A79B;margin-top:22px}
+a{color:var(--brand)}
+@media(max-width:520px){ .big{font-size:32px} body{padding:16px 12px 32px} }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>资源点消耗面板</h1>
+  <p class="sub" id="sub">正在读取…</p>
+
+  <div class="card">
+    <div class="big"><span id="remain">—</span><small> / <span id="total">—</span> 点可用</small></div>
+    <div class="bar"><i id="usedBar" style="width:0%"></i></div>
+    <div class="row"><span id="usedTxt">—</span><span id="daysTxt">—</span></div>
+  </div>
+
+  <div class="grid" id="minis"></div>
+
+  <div class="card" style="margin-top:14px">
+    <h2>这一期花在哪儿 <span class="tagline" id="cycleTag">—</span></h2>
+    <div class="bars" id="bars"><div class="state">读取中…</div></div>
+  </div>
+
+  <div class="card warnbox" id="dbCard" style="display:none">
+    <h2>云端数据库体积</h2>
+    <div class="grid">
+      <div class="mini" style="background:#FFFDF7"><div class="lb">当前体积</div><div class="vl" id="dbGb">—</div><div class="ex" id="dbRows">—</div></div>
+      <div class="mini" style="background:#FFFDF7"><div class="lb">旧版本堆积</div><div class="vl" id="dbVer">—</div><div class="ex">每多一版约 30 MB</div></div>
+    </div>
+    <div class="note" id="dbNote" style="margin-top:12px"></div>
+  </div>
+
+  <div class="card">
+    <h2>这三笔钱到底怎么算的</h2>
+    <div class="note">
+      <b>一、数据库算力（最大头）</b><br>
+      只要云端数据库开着，它 24 小时都在计费，跟你用不用没关系。像租了个店面，不开门也照样算房租。<br><br>
+      <b>二、数据库存储</b><br>
+      你上传的例文、教程、每一次同步留下的旧版本，都存在云端。堆得越厚，每天扣得越多。<br><br>
+      <b>三、访问调用</b><br>
+      每次上传、同步、打开页面都算一次。单次很便宜（约 0.01 点），量大才看得出来。<br><br>
+      <b>不花钱的：</b>拆文、搜索、分类、看图表 —— 这些都在你自己的设备里算，云端不知道你在干嘛。
+    </div>
+  </div>
+
+  <p class="foot">数据由本机只读体检生成，不含任何账号密钥<br>最后更新：<span id="upd">—</span></p>
+</div>
+
+<script src="usage-data.js"></script>
+<script>
+(function(){
+  var D = window.__USAGE__;
+  function $(id){ return document.getElementById(id); }
+  function n(x){ return Number(x||0).toLocaleString('zh-CN'); }
+  function num(x,d){ return Number(x||0).toFixed(d===undefined?0:d); }
+
+  if(!D){
+    $('sub').textContent = '还没生成数据 —— 让助手跑一次体检就有了';
+    $('bars').innerHTML = '<div class="state">暂无数据</div>';
+    return;
+  }
+
+  var c = D.credits || {}, cy = D.cycle || {}, db = D.db;
+  $('sub').textContent = '本期 ' + (cy.start||'') + ' 至 ' + (cy.end||'');
+  $('remain').textContent = n(c.remaining);
+  $('total').textContent = n(c.total);
+  $('usedBar').style.width = Math.min(100, c.usedPct || 0) + '%';
+  $('usedTxt').textContent = '已用 ' + n(c.used) + ' 点（' + num(c.usedPct,1) + '%）';
+  $('daysTxt').textContent = (c.daysLeft != null ? '本期还剩 ' + c.daysLeft + ' 天' : '');
+
+  var mini = [];
+  mini.push(['本期已用', n(c.used), '额度 ' + n(c.total) + ' 点']);
+  if(D.yesterday){ mini.push(['最近一天', n(D.yesterday.total), '昨天到今天这 24 小时']); }
+  if(c.daysLeft > 0){
+    var perDay = (D.yesterday && D.yesterday.total) || (c.used / Math.max(1, (30 - c.daysLeft)));
+    var pred = perDay * c.daysLeft + c.used;
+    mini.push(['照这速度到期末', n(Math.round(pred)), pred > c.total ? '⚠ 会超额度' : '够用，不必担心']);
+  }
+  mini.push(['剩余天数', c.daysLeft, '到期 ' + (cy.end||'')]);
+  $('minis').innerHTML = mini.map(function(m){
+    return '<div class="mini"><div class="lb">'+m[0]+'</div><div class="vl">'+m[1]+'</div><div class="ex">'+m[2]+'</div></div>';
+  }).join('');
+
+  var NAME = { PostgreSQL:'数据库', Gateway:'访问调用', CLS:'日志', COS:'文件存储', HOSTING:'静态托管', SCF:'云函数' };
+  var METRIC = { HourlyCU:'算力（常驻运行）', HourlyStorage:'存储（存了多少）', CloudDevelopmentSecureCallsInvocation:'上传/同步/开页面' };
+  var COLOR = ['#FF8E72','#E8A33D','#7BA7D9','#B08BD1','#5FA86A','#C9B4A6'];
+  var mods = D.modules || [];
+  $('cycleTag').textContent = (cy.start||'') + ' 起';
+  if(!mods.length){
+    $('bars').innerHTML = '<div class="state">这一期还没有消耗</div>';
+  } else {
+    var mx = mods[0].credits || 1;
+    $('bars').innerHTML = mods.map(function(m, i){
+      var label = NAME[m.module] || m.module;
+      var sub = (m.detail||[]).filter(function(x){ return x.credits > 0.5; }).map(function(x){
+        return (METRIC[x.metric] || x.metric) + ' ' + num(x.credits,1) + ' 点';
+      }).join('　');
+      var pct = Math.max(2, Math.round(m.credits / mx * 100));
+      return '<div><div class="bl"><b>'+label+'　'+num(m.credits,1)+' 点</b><span>'+
+        Math.round(m.credits / (c.used||1) * 100)+'%</span></div>'+
+        '<div class="track"><i style="width:'+pct+'%;background:'+COLOR[i%COLOR.length]+'"></i></div>'+
+        (sub ? '<div style="font-size:11.5px;color:#8A7C72;margin-top:4px">'+sub+'</div>' : '')+
+        '</div>';
+    }).join('');
+  }
+
+  if(db && db.gb){
+    $('dbCard').style.display = 'block';
+    $('dbGb').textContent = num(db.gb,2) + ' GB';
+    $('dbRows').textContent = n(db.rows) + ' 行';
+    $('dbVer').textContent = n(db.versions) + ' 个版本';
+    var msg;
+    if(db.gb >= 20) msg = '<b>体积偏大</b>：现在 ' + num(db.gb,2) + ' GB，建议尽快清理旧版本，否则存储费会一天天变多。';
+    else if(db.gb >= 4) msg = '<b>该清理了</b>：现在 ' + num(db.gb,2) + ' GB，已超过你定的 4 GB 提醒线。旧版本按主行指针以外的规则清掉，不会碰到当前数据和上一版。';
+    else msg = '<b>体积正常</b>：现在 ' + num(db.gb,2) + ' GB，离 4 GB 提醒线还有余量。';
+    $('dbNote').innerHTML = msg;
+  }
+
+  $('upd').textContent = D.updatedAt || '—';
+})();
+</script>
+</body>
+</html>
