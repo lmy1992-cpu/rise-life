@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
 <title>短篇协作版 · 共享工作台</title>
-<script>var APP_VERSION="v39.63";</script>
+<script>var APP_VERSION="v39.64";</script>
 <!-- mammoth 改为本地部署，避免 cdnjs.cloudflare.com 国内被墙 -->
 <script src="mammoth.browser.min.js"></script>
 <!-- v38.72：JSZip 本地部署（国内镜像下载），用于自研 Word 转换器读取字体颜色/高亮底色（mammoth 不支持） -->
@@ -5824,7 +5824,9 @@ function enterCollabUI(){
   if(_syncRetryTimer) setSyncStatus("云端同步中…（本地已保存，网络恢复后自动上传）", false, _lastSyncError||"");
   else if(_lastSyncError) setSyncStatus("云端同步失败，请点右上角「☁️ 同步」重试", false, _lastSyncError);
   else setSyncStatus("已同步 ✓", true);
-  collabStartPoll();
+  // v39.64：改为手动同步，停用后台 20 秒轮询（省云端算力）。
+  // 登录/刷新时仍会 load() 拉一次云端；要看新内容请刷新页面或点右上角「☁️ 同步」。
+  // collabStartPoll(); // 如需恢复自动轮询，删掉本行前面的 // 即可
   renderNav(); buildTagPicker($("#matTagPicker"),matTags,()=>{}); buildTagPicker($("#brTagPicker"),brTags,()=>{});
   renderAll(); updateFilterBtns(); renderIdeasSaved();
   try{ if(typeof anlRefreshSrc==="function") anlRefreshSrc(); if(typeof anlRenderLib==="function") anlRenderLib(); }catch(e){}
