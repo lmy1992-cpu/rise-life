@@ -5,7 +5,7 @@
   "id": "./duanpian-collab.html",
   "lang": "zh-CN",
   "start_url": "./duanpian-collab.html",
-  "scope": "./",
+  "scope": "./duanpian-collab.html",
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#FBF6EC",
