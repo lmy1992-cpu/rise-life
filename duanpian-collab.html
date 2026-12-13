@@ -10,6 +10,7 @@
 <meta name="apple-mobile-web-app-title" content="短篇协作" />
 <link rel="manifest" href="./manifest-collab.json" />
 <link rel="apple-touch-icon" href="./icon-collab-180.png" />
+<script>if('serviceWorker' in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('./sw.js').catch(function(){});});}</script>
 <script>var APP_VERSION="v39.65";</script>
 <!-- mammoth 改为本地部署，避免 cdnjs.cloudflare.com 国内被墙 -->
 <script src="mammoth.browser.min.js"></script>
