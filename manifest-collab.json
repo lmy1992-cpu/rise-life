@@ -2,6 +2,7 @@
   "name": "短篇协作版 · 共享工作台",
   "short_name": "短篇协作",
   "description": "与好友共享的短篇写作协作工作台",
+  "id": "./duanpian-collab.html",
   "lang": "zh-CN",
   "start_url": "./duanpian-collab.html",
   "scope": "./",
