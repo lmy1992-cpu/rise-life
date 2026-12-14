@@ -961,9 +961,18 @@ const DEFAULT_NAV = [
 ];
 /* 把一份（可能来自旧版本 / 云端 / 数据库的）模块配置，规整成当前版本可用的完整配置：
    剔除已下线入口、按默认项补齐缺失字段（尤其是 src，缺了会打不开）、补上新增模块。 */
+/* v39.67：健康状况入口已下线，保留隐藏配置，避免同步/探针按模块键找不到导航项 */
+function ensureHiddenHealth(nv){
+  if(!Array.isArray(nv)) return nv;
+  var h=null;
+  for(var i=0;i<nv.length;i++){ if(nv[i] && nv[i].key==="health"){ h=nv[i]; break; } }
+  if(!h){ h={key:"health", label:"健康状况", icon:"🩺", type:"iframe", src:"health.html"}; nv.push(h); }
+  h.visible=false;
+  return nv;
+}
 function normalizeNav(nv){
-  if(!Array.isArray(nv) || !nv.length) return DEFAULT_NAV.slice();
-  var out = nv.filter(function(x){ return x && x.key && x.key!=="heat" && x.key!=="duanpian" && x.key!=="health"; });
+  if(!Array.isArray(nv) || !nv.length) return ensureHiddenHealth(DEFAULT_NAV.slice());
+  var out = nv.filter(function(x){ return x && x.key && x.key!=="heat" && x.key!=="duanpian"; });
   out = out.map(function(x){
     var def = null;
     for(var i=0;i<DEFAULT_NAV.length;i++){ if(DEFAULT_NAV[i].key===x.key){ def=DEFAULT_NAV[i]; break; } }
@@ -978,7 +987,7 @@ function normalizeNav(nv){
     var has=false; for(var k=0;k<out.length;k++){ if(out[k].key===def.key){ has=true; break; } }
     if(!has) out.push(Object.assign({}, def));
   });
-  return out;
+  return ensureHiddenHealth(out);
 }
 let navCfg = load(SHELL_KEY, DEFAULT_NAV.slice());
 // 迁移：打卡热力图已并入「人生概览」，移除独立侧栏项，避免重复入口
@@ -1000,7 +1009,8 @@ navCfg = navCfg.filter(function(x){ return ["inbox","timeline","mood","recycle"]
   }
 })();
 
-const APP_VERSION = "v39.66";
+ensureHiddenHealth(navCfg);
+const APP_VERSION = "v39.67";
 // ===== 健壮存储层：localStorage 不可用时自动回退 IndexedDB（防止刷新丢数据）=====
 // 内部状态挂在 window 上，避免跨 <script> 块时 let 的暂时性死区（TDZ）报错
 // —— 存储层 v2：每条记录带写入时间戳，读取/合并时"取最新"，杜绝旧空值覆盖新数据 ——
