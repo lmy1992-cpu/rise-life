@@ -963,7 +963,7 @@ const DEFAULT_NAV = [
    剔除已下线入口、按默认项补齐缺失字段（尤其是 src，缺了会打不开）、补上新增模块。 */
 function normalizeNav(nv){
   if(!Array.isArray(nv) || !nv.length) return DEFAULT_NAV.slice();
-  var out = nv.filter(function(x){ return x && x.key && x.key!=="heat" && x.key!=="duanpian"; });
+  var out = nv.filter(function(x){ return x && x.key && x.key!=="heat" && x.key!=="duanpian" && x.key!=="health"; });
   out = out.map(function(x){
     var def = null;
     for(var i=0;i<DEFAULT_NAV.length;i++){ if(DEFAULT_NAV[i].key===x.key){ def=DEFAULT_NAV[i]; break; } }
@@ -987,6 +987,8 @@ navCfg = navCfg.filter(function(x){ return x.key!=="heat"; });
 navCfg = navCfg.filter(function(x){ return x.key!=="duanpian"; });
 // 迁移：v36 起把 灵感收件箱/时间轴/心情日记/回收站 收进「每日待办」与「人生概览」，移除独立侧栏大模块
 navCfg = navCfg.filter(function(x){ return ["inbox","timeline","mood","recycle"].indexOf(x.key)<0; });
+// v39.69：健康模块已彻底下线，移除设备里残留的旧导航项（不写回，零副作用）
+navCfg = navCfg.filter(function(x){ return x && x.key!=="health"; });
 // 迁移：旧版“今日概览”改名“人生概览”（只改默认旧名，不覆盖用户自定义）
 (function(){
   const ov=navCfg.find(function(x){ return x.key==="overview"; });
@@ -1018,7 +1020,7 @@ function purgeHealthData(){
     }catch(_){}
   }catch(_){}
 }
-const APP_VERSION = "v39.68";
+const APP_VERSION = "v39.69";
 // ===== 健壮存储层：localStorage 不可用时自动回退 IndexedDB（防止刷新丢数据）=====
 // 内部状态挂在 window 上，避免跨 <script> 块时 let 的暂时性死区（TDZ）报错
 // —— 存储层 v2：每条记录带写入时间戳，读取/合并时"取最新"，杜绝旧空值覆盖新数据 ——
