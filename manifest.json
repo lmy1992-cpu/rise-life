@@ -4,7 +4,7 @@
   "description": "跨端人生经营工作台：阅读 / 电影 / 减肥 / 健康 / 游戏 / 短篇 + AI 分析",
   "lang": "zh-CN",
   "start_url": "./zh-shell.html",
-  "scope": "./",
+  "scope": "./zh-shell.html",
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#FFF6F2",
