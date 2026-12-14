@@ -961,17 +961,8 @@ const DEFAULT_NAV = [
 ];
 /* 把一份（可能来自旧版本 / 云端 / 数据库的）模块配置，规整成当前版本可用的完整配置：
    剔除已下线入口、按默认项补齐缺失字段（尤其是 src，缺了会打不开）、补上新增模块。 */
-/* v39.67：健康状况入口已下线，保留隐藏配置，避免同步/探针按模块键找不到导航项 */
-function ensureHiddenHealth(nv){
-  if(!Array.isArray(nv)) return nv;
-  var h=null;
-  for(var i=0;i<nv.length;i++){ if(nv[i] && nv[i].key==="health"){ h=nv[i]; break; } }
-  if(!h){ h={key:"health", label:"健康状况", icon:"🩺", type:"iframe", src:"health.html"}; nv.push(h); }
-  h.visible=false;
-  return nv;
-}
 function normalizeNav(nv){
-  if(!Array.isArray(nv) || !nv.length) return ensureHiddenHealth(DEFAULT_NAV.slice());
+  if(!Array.isArray(nv) || !nv.length) return DEFAULT_NAV.slice();
   var out = nv.filter(function(x){ return x && x.key && x.key!=="heat" && x.key!=="duanpian"; });
   out = out.map(function(x){
     var def = null;
@@ -987,7 +978,7 @@ function normalizeNav(nv){
     var has=false; for(var k=0;k<out.length;k++){ if(out[k].key===def.key){ has=true; break; } }
     if(!has) out.push(Object.assign({}, def));
   });
-  return ensureHiddenHealth(out);
+  return out;
 }
 let navCfg = load(SHELL_KEY, DEFAULT_NAV.slice());
 // 迁移：打卡热力图已并入「人生概览」，移除独立侧栏项，避免重复入口
@@ -1009,8 +1000,25 @@ navCfg = navCfg.filter(function(x){ return ["inbox","timeline","mood","recycle"]
   }
 })();
 
-ensureHiddenHealth(navCfg);
-const APP_VERSION = "v39.67";
+/* v39.68：用户确认彻底删除健康模块——四层存储清除健康残留（幂等）；在 hydrateKV 回灌后、loadStore 读盘前调用 */
+function purgeHealthData(){
+  try{
+    ["health_v1","__moduleTs_health"].forEach(function(k){ try{ robustRemove(k); }catch(_){} });
+    function readAny(k){ var v=robustGet(k,null); if(v!=null) return v; try{ var s=localStorage.getItem(k); return s?JSON.parse(s):null; }catch(_){ return null; } }
+    try{ var hr=readAny("life_heat_rows_v1");
+      if(Array.isArray(hr)){ var nh=hr.filter(function(r){ return !(r && r.name==="健康"); }); if(nh.length!==hr.length) robustSet("life_heat_rows_v1",nh); }
+    }catch(_){}
+    try{ var ck=readAny("workbench_checkin_v1");
+      if(ck && Array.isArray(ck.apps)){ var na=ck.apps.filter(function(a){ return !(a && a.name==="健康"); });
+        if(na.length!==ck.apps.length){ ck.apps=na; robustSet("workbench_checkin_v1",ck); } }
+    }catch(_){}
+    try{ var gm=readAny("life-rpg-v1");
+      if(gm && Array.isArray(gm.tasks)){ var nt=gm.tasks.filter(function(t){ return !(t && (t.id==="g5" || t.name==="记录健康")); });
+        if(nt.length!==gm.tasks.length){ gm.tasks=nt; robustSet("life-rpg-v1",gm); } }
+    }catch(_){}
+  }catch(_){}
+}
+const APP_VERSION = "v39.68";
 // ===== 健壮存储层：localStorage 不可用时自动回退 IndexedDB（防止刷新丢数据）=====
 // 内部状态挂在 window 上，避免跨 <script> 块时 let 的暂时性死区（TDZ）报错
 // —— 存储层 v2：每条记录带写入时间戳，读取/合并时"取最新"，杜绝旧空值覆盖新数据 ——
@@ -1173,7 +1181,7 @@ try{
 
 /* ============ 导航 ============ */
 let curKey = "overview";
-const iframeMods = ["yuedu","dianying","jianfei","health","game"];
+const iframeMods = ["yuedu","dianying","jianfei","game"];
 /* v37.6：模块底层数据直接走 localStorage，不再只靠隐藏 iframe 的 export/import。
    之前同步“点了没反应”，大概率是 iframe 加载/跨窗口通信失败导致模块数据没进包、也没写回。
    这里把每个模块的 LS 键记下来，主壳直接读写，iframe 通信只作为实时刷新辅助。 */
@@ -1181,11 +1189,10 @@ const MODULE_LS_MAP = {
   yuedu:   {key:"yuedu_shouzhang_v1",   defaults:{books:[], genres:["悬疑","言情","科幻","历史","散文","诗歌","奇幻","现实主义"], nations:["中国","日本","美国","英国","法国","俄国"], filter:{}, sortDir:{reading:"desc",done:"desc",wish:"desc",owned:"desc"}, current:"reading"}},
   dianying:{key:"dianying_shouzhang_v1",defaults:{movies:[], filter:{}, sortDir:{watching:"desc",done:"desc",wish:"desc"}}},
   jianfei: {key:"jianfei_v1",           defaults:{weights:[], target:null, settings:{}}},
-  health:  {key:"health_v1",            defaults:{conditions:[], sleep:[], mood:[], settings:{}}},
   game:    {key:"life-rpg-v1",          defaults:null}
 };
 /* v39.57：模块通知必须按真实页面文件名匹配（原来是 LS 键，中文文件名永远匹配不上） */
-const MODULE_SRC_MAP = {yuedu:"reading.html", dianying:"movie.html", jianfei:"weight.html", health:"health.html", game:"game.html"};
+const MODULE_SRC_MAP = {yuedu:"reading.html", dianying:"movie.html", jianfei:"weight.html", game:"game.html"};
 function readModuleLS(mk){
   try{ const cfg=MODULE_LS_MAP[mk]; if(!cfg) return null; const raw=localStorage.getItem(cfg.key); if(!raw) return null; return JSON.parse(raw); }catch(e){ return null; }
 }
@@ -1202,7 +1209,7 @@ function notifyModuleImport(mk, data, force){
     if(f.contentWindow) f.contentWindow.postMessage({type:"importModule", data:data, force:!!force}, "*");
   }catch(e){}
 }
-const SUMMARY_LABEL = {yuedu:"阅读", dianying:"电影", jianfei:"减肥", health:"健康"};
+const SUMMARY_LABEL = {yuedu:"阅读", dianying:"电影", jianfei:"减肥"};
 const summaries = {};
 
 /* 底部 5 tab（首页 / 短篇 / 人生 / 签到 / 我的） */
@@ -1510,7 +1517,7 @@ function renderDpDoneBody(){
 const HEAT_ROWS_KEY="life_heat_rows_v1";
 function loadHeatRows(){
   try{ const v=JSON.parse(robustGetRaw(HEAT_ROWS_KEY)); if(Array.isArray(v)&&v.length) return v; }catch(e){}
-  return [{name:"减肥",src:"checkin"},{name:"健康",src:"checkin"},{name:"待办",src:"todo"}];
+  return [{name:"减肥",src:"checkin"},{name:"待办",src:"todo"}];
 }
 function saveHeatRows(r){ robustSet(HEAT_ROWS_KEY,r); }
 function toggleHeatEdit(){ const b=$("lifeHeat"); if(!b) return; b.dataset.edit=(b.dataset.edit==="1"?"0":"1"); renderLifeHeat(); }
@@ -1858,12 +1865,12 @@ function fillSummary(mk, p){
 /* ============ 每日待办 ============ */
 let store = { todo:[], todoIgnore:[], checkin:{apps:[]}, game:defaultGame() };
 let hiddenOpen=false;
-function defaultGame(){ return {tasks:[{id:"g1",name:"写作",xp:20,on:true},{id:"g2",name:"阅读",xp:15,on:true},{id:"g3",name:"运动",xp:20,on:true},{id:"g4",name:"签到",xp:5,on:true},{id:"g5",name:"记录健康",xp:10,on:true}], xp:0, streak:0, lastDone:null, doneToday:{}, achievements:[]}; }
+function defaultGame(){ return {tasks:[{id:"g1",name:"写作",xp:20,on:true},{id:"g2",name:"阅读",xp:15,on:true},{id:"g3",name:"运动",xp:20,on:true},{id:"g4",name:"签到",xp:5,on:true}], xp:0, streak:0, lastDone:null, doneToday:{}, achievements:[]}; }
 function loadStore(){
   const t = load(TODO_KEY, []); store.todo = Array.isArray(t)?t:[];
   const c = load(CHECKIN_KEY, {apps:[]}); store.checkin = c&&c.apps?c:{apps:[]};
   if(!store.checkin.apps) store.checkin.apps=[];
-  // 不再默认强塞「减肥」「健康」签到项，由用户自行添加；旧数据仍保留
+  // 不再默认强塞「减肥」签到项，由用户自行添加；旧数据仍保留
   let _needSave=false;
   store.checkin.apps.forEach(function(a){ if(!Array.isArray(a.dates)){ a.dates=[]; _needSave=true; } });
   if(_needSave) persist(CHECKIN_KEY, store.checkin);
@@ -2035,8 +2042,8 @@ const TASK_DEFAULT_KEY="workbench_task_default_v1";
 const TASK_BONUS_KEY="workbench_task_bonus_v1";
 const TASK_ALLDONE_KEY="workbench_task_alldone_v1";
 // 各清单各自的积分（用户指定的清单；滴答 projectName 可能带「清单」后缀，匹配时自动去掉）
-const KNOWN_LISTS = ["计划记录","生活家务","短篇冲啊","收集箱","工作打工","运动自律","自我提升","休闲娱乐","身体健康","人情&其他","自媒体呀"];
-const TASK_SCORE_DEFAULT = {"计划记录":6,"生活家务":8,"短篇冲啊":10,"收集箱":5,"工作打工":9,"运动自律":8,"自我提升":7,"休闲娱乐":4,"身体健康":8,"人情&其他":5,"自媒体呀":7,"本机":5};
+const KNOWN_LISTS = ["计划记录","生活家务","短篇冲啊","收集箱","工作打工","运动自律","自我提升","休闲娱乐","人情&其他","自媒体呀"];
+const TASK_SCORE_DEFAULT = {"计划记录":6,"生活家务":8,"短篇冲啊":10,"收集箱":5,"工作打工":9,"运动自律":8,"自我提升":7,"休闲娱乐":4,"人情&其他":5,"自媒体呀":7,"本机":5};
 let TASK_GROUP_SCORE = Object.assign({}, TASK_SCORE_DEFAULT, load(TASK_SCORE_KEY, {}));
 let TASK_DEFAULT_SCORE = load(TASK_DEFAULT_KEY, 5);
 let TASK_BIG_BONUS = load(TASK_BONUS_KEY, 3);
@@ -2976,7 +2983,7 @@ const MODULE_STORE_KEYS = [
   "workbench_shell_v1", "workbench_todo_v1", "workbench_checkin_v1",
   "workbench_game_v1", "workbench_sync_cfg_v1",
   "yuedu_shouzhang_v1", "dianying_shouzhang_v1", "jianfei_v1",
-  "health_v1", "duanpian_workbench_v1", "life-rpg-v1"
+  "duanpian_workbench_v1", "life-rpg-v1"
 ];
 /* ---- 与duanpian.html 共享的 IndexedDB（全量状态，含正文/图片，突破 5MB） ---- */
 const DP_IDB_NAME="dp_idb_v1", DP_IDB_STORE="state", DP_IDB_KEY="duanpian_full";
@@ -3190,7 +3197,7 @@ function renderSettings(){
     '<button class="btn primary" onclick="showTheme()">换皮肤</button></div>'+
     '<div class="panel"><h3>🧩 模块管理</h3><p class="hint" style="color:var(--sub);font-size:12px;margin:0 0 10px">调整左侧模块顺序、名称、图标与显隐。排序/图标/改名在各模块自身的侧栏中也有效（针对独立打开时）。</p>'+
       '<button class="btn" onclick="openNavEdit()">编辑模块</button></div>'+
-    '<div class="panel"><h3>💾 整体备份 / 恢复</h3><p class="hint" style="color:var(--sub);font-size:12px;margin:0 0 10px">导出包含<b>外壳配置 + 6 个模块全部数据</b>（阅读/电影/减肥/健康/短篇/游戏人生），单 JSON 文件。一次搞定，无需逐模块操作。适合：①首次启用三端同步时从旧设备迁出；②换浏览器/电脑时整体迁移。</p>'+
+    '<div class="panel"><h3>💾 整体备份 / 恢复</h3><p class="hint" style="color:var(--sub);font-size:12px;margin:0 0 10px">导出包含<b>外壳配置 + 5 个模块全部数据</b>（阅读/电影/减肥/短篇/游戏人生），单 JSON 文件。一次搞定，无需逐模块操作。适合：①首次启用三端同步时从旧设备迁出；②换浏览器/电脑时整体迁移。</p>'+
       '<div style="display:flex;gap:10px;flex-wrap:wrap">'+
         '<button class="btn" onclick="exportAll()">⬇ 导出全部</button>'+
         '<button class="btn" onclick="importAll()">⬆ 导入全部</button>'+
@@ -3560,7 +3567,7 @@ function renderSearchResults(results,q){
   panel.innerHTML=h; panel.style.display="block";
 }
 function jumpSearch(mod){ toggleGlobalSearch(); try{ go(mod); }catch(e){} }
-/* ===== 连续打卡热力图（减肥 / 健康 / 待办） ===== */
+/* ===== 连续打卡热力图（减肥 / 待办） ===== */
 function fmtKey(d){ return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
 function renderHeatmap(){
   const box=$("native-heat"); if(!box) return;
@@ -3572,7 +3579,6 @@ function renderHeatmap(){
   Object.keys(todoH).forEach(function(k){ if(todoH[k] && todoH[k].rate>0) todoSet[k]=1; });
   const rows=[
     {key:"减肥", set:doneSetFor("减肥")},
-    {key:"健康", set:doneSetFor("健康")},
     {key:"待办", set:todoSet}
   ];
   const weeks=17, total=weeks*7;
@@ -3591,9 +3597,9 @@ function renderHeatmap(){
   const counts=rows.map(function(r){ return Object.keys(r.set).length; });
   box.innerHTML=
     '<div class="card" style="margin-bottom:16px"><h3 style="margin:0 0 6px">🔥 连续打卡热力图</h3>'+
-    '<p class="hint" style="color:var(--sub);font-size:12px;margin:0 0 14px">近 '+weeks+' 周打卡情况：橙格＝当天完成。减肥 / 健康来自「签到」每日打卡，待办来自每日待办完成。</p>'+
+    '<p class="hint" style="color:var(--sub);font-size:12px;margin:0 0 14px">近 '+weeks+' 周打卡情况：橙格＝当天完成。减肥来自「签到」每日打卡，待办来自每日待办完成。</p>'+
     rows.map(rowHtml).join("")+
-    '<div style="margin-top:14px;font-size:12px;color:var(--sub)">累计打卡天：减肥 '+counts[0]+' · 健康 '+counts[1]+' · 待办 '+counts[2]+' 天</div>'+
+    '<div style="margin-top:14px;font-size:12px;color:var(--sub)">累计打卡天：减肥 '+counts[0]+' · 待办 '+counts[1]+' 天</div>'+
     '</div>';
 }
 function openQuickAdd(){ openMask("quickAddMask"); }
@@ -3888,7 +3894,6 @@ function moduleHasContent(mk, data){
   if(mk==="yuedu")    return !!(data.books && data.books.length);
   if(mk==="dianying") return !!(data.movies && data.movies.length);
   if(mk==="jianfei")  return !!(data.weights && data.weights.length);
-  if(mk==="health")   return !!((data.conditions&&data.conditions.length)||(data.sleep&&data.sleep.length)||(data.mood&&data.mood.length));
   if(mk==="game")     return !!(data.level||data.xp||0||(data.tasks&&data.tasks.length)||(data.pets&&data.pets.length));
   return true; // 其他模块：无法判断则视为有内容，照常应用
 }
@@ -3902,7 +3907,6 @@ function moduleIsEmpty(mk, data){
   if(mk==="yuedu")    return !moduleHasContent("yuedu", data);
   if(mk==="dianying") return !moduleHasContent("dianying", data);
   if(mk==="jianfei")  return !moduleHasContent("jianfei", data);
-  if(mk==="health")   return !moduleHasContent("health", data);
   if(mk==="game"){
     var coins=(data.coins||0), lvl=(data.pet&&data.pet.level)||1, exp=(data.pet&&data.pet.exp)||0;
     var small=(data.smallToys||0), big=(data.bigToys||0), streak=(data.streak||0);
@@ -3983,7 +3987,7 @@ function normTitle(t){ return (""+(t||"")).trim().toLowerCase().replace(/\s+/g,"
 function _recKey(x){
   if(x==null||typeof x!=="object") return null;
   /* 书/电影类记录：以归一化书名为去重主键（杜绝同本多 id 造成的重复累加）；
-     游戏任务/健康/签到等也带 title 但无 author/totalPages/curPage/director，继续按 id 去重，不受影响。 */
+     游戏任务/签到等也带 title 但无 author/totalPages/curPage/director，继续按 id 去重，不受影响。 */
   if(x.title!=null && (""+x.title).trim()!=="" && (x._deleted||x.author!=null||x.totalPages!=null||x.curPage!=null||x.director!=null)) return "t:"+normTitle(x.title);
   if(x.id) return "id:"+x.id;
   if(x.title!=null && (""+x.title).trim()!=="") return "t:"+normTitle(x.title);
@@ -4120,6 +4124,7 @@ function applyBundle(b, opts){
   }
   /* v37.4 修复：模块数据按模块级时间戳单独判断，避免"本机某个键新"导致所有模块都不更新 */
   if(b.modules){
+    try{ delete b.modules.health; }catch(_){}
     distributeModules(b.modules, bts, force);
   }else{
     refreshAfterSync();
@@ -4844,6 +4849,7 @@ function purgeRecycle(id){
 }
 
 hydrateKV().then(function(){
+  try{ purgeHealthData(); }catch(e){}   // v39.68：先四层清除健康残留，再读盘渲染
   try{ rehydrateGlobals(); }catch(e){}
   try{ loadStore(); }catch(e){}
   try{ ensureReadingPlans(); }catch(e){}   // v38.96 启动即生成今天的阅读计划任务
