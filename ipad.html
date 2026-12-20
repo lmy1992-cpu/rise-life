@@ -899,7 +899,7 @@ function purgeHealthData(){
     }catch(_){}
   }catch(_){}
 }
-const APP_VERSION = "v39.71";
+const APP_VERSION = "v39.72";
 // ===== 健壮存储层：localStorage 不可用时自动回退 IndexedDB（防止刷新丢数据）=====
 // 内部状态挂在 window 上，避免跨 <script> 块时 let 的暂时性死区（TDZ）报错
 // —— 存储层 v2：每条记录带写入时间戳，读取/合并时"取最新"，杜绝旧空值覆盖新数据 ——
@@ -1906,7 +1906,12 @@ function renderCheckin(){
   const grid=$("chkGrid");
   if(!ckLiveApps().length) grid.innerHTML='<div class="empty"><div class="big">📅</div>'+(ckArchivedApps().length?'签到项都收进归档箱了<br>点下面的「📦 归档箱」可以还原':'还没有要签到的 App<br>加上你每天要签到的，避免忘记')+'</div>';
   let doneCnt=0;
-  store.checkin.apps.forEach(function(a, idx){
+  // v39.72：每日项排在「仅月末」项前面（稳定分区，同组内保持原顺序）；只调整渲染顺序，不动 store 数组数据
+  var ckOrder = (store.checkin.apps||[]).map(function(a,i){return {a:a,i:i};})
+    .filter(function(o){return !ckIsArchived(o.a);})
+    .sort(function(x,y){ var d=(ckIsMonthApp(x.a)?1:0)-(ckIsMonthApp(y.a)?1:0); return d||(x.i-y.i); });
+  ckOrder.forEach(function(o){
+    var a=o.a, idx=o.i;
     if(ckIsArchived(a)) return;                 // 归档项不进列表（数据仍在，归档箱里可还原）
     const isME = ckIsMonthApp(a);
     const idle = isME && !_meToday;             // 月末专属项，非月末当天 = 休眠
