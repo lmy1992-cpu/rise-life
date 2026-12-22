@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="./icon-collab-180.png" />
 <link rel="icon" type="image/png" href="./icon-collab-192.png" />
 <script>if('serviceWorker' in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('./sw.js').catch(function(){});});}</script>
-<script>var APP_VERSION="v39.71";</script>
+<script>var APP_VERSION="v39.73";</script>
 <!-- mammoth 改为本地部署，避免 cdnjs.cloudflare.com 国内被墙 -->
 <script src="mammoth.browser.min.js"></script>
 <!-- v38.72：JSZip 本地部署（国内镜像下载），用于自研 Word 转换器读取字体颜色/高亮底色（mammoth 不支持） -->
@@ -2000,8 +2000,10 @@ function tryParseJson(s){
 function aiChat(messages, useJson, temperature){
   const cfg=state.aiCfg;
   const base=(cfg.baseUrl||"https://api.deepseek.com/v1").replace(/\/+$/,"");
-  const model=cfg.model||"gpt-4o-mini";
+  let model=cfg.model||"gpt-4o-mini";
+  if(/^deepseek-v4-flash$/i.test(model)) model="deepseek-flash"; // 旧名仍可用但底层模型已下线，映射到新版
   const body={model:model, messages:messages, temperature:(typeof temperature==="number"?temperature:0.3)};
+  if(/deepseek/i.test(base+" "+model)) body.thinking={type:"disabled"}; // 关思考草稿：默认开且草稿按输出价计费，占成本七八成
   if(useJson) body.response_format={type:"json_object"};
   return fetch(base+"/chat/completions",{
     method:"POST",
@@ -5353,7 +5355,7 @@ $("#btnAiSettingsSave").onclick=()=>{
 };
 // 选服务商自动填接口地址 / 模型（用户仍可手动改）
 const AI_PRESETS={
-  "DeepSeek(国内可直连)":{baseUrl:"https://api.deepseek.com/v1", model:"deepseek-v4-flash"},
+  "DeepSeek(国内可直连)":{baseUrl:"https://api.deepseek.com/v1", model:"deepseek-flash"},
   "通义千问(国内可直连)":{baseUrl:"https://dashscope.aliyuncs.com/compatible-mode/v1", model:"qwen-plus"},
   "智谱 GLM(国内可直连)":{baseUrl:"https://open.bigmodel.cn/api/paas/v4", model:"glm-4-flash"},
   "OpenAI(需翻墙)":{baseUrl:"https://api.openai.com/v1", model:"gpt-4o-mini"},
