@@ -1461,8 +1461,10 @@ function tryParseJson(s){
 function aiChat(messages, useJson, temperature){
   const cfg=state.aiCfg;
   const base=(cfg.baseUrl||"https://api.openai.com/v1").replace(/\/+$/,"");
-  const model=cfg.model||"gpt-4o-mini";
+  let model=cfg.model||"gpt-4o-mini";
+  if(/^deepseek-v4-flash$/i.test(model)) model="deepseek-flash"; // 旧名仍可用但底层模型已下线，映射到新版
   const body={model:model, messages:messages, temperature:(typeof temperature==="number"?temperature:0.3)};
+  if(/deepseek/i.test(base+" "+model)) body.thinking={type:"disabled"}; // 关思考草稿：默认开且草稿按输出价计费，占成本七八成
   if(useJson) body.response_format={type:"json_object"};
   return fetch(base+"/chat/completions",{
     method:"POST",
@@ -3814,7 +3816,7 @@ $("#btnAiSettingsSave").onclick=()=>{
 };
 // 选服务商自动填接口地址 / 模型（用户仍可手动改）
 const AI_PRESETS={
-  "DeepSeek":{baseUrl:"https://api.deepseek.com/v1", model:"deepseek-v4-flash"},
+  "DeepSeek":{baseUrl:"https://api.deepseek.com/v1", model:"deepseek-flash"},
   "OpenAI":{baseUrl:"https://api.openai.com/v1", model:"gpt-4o-mini"},
   "通义千问":{baseUrl:"https://dashscope.aliyuncs.com/compatible-mode/v1", model:"qwen-plus"},
   "智谱 GLM":{baseUrl:"https://open.bigmodel.cn/api/paas/v4", model:"glm-4-flash"},
@@ -4183,7 +4185,7 @@ function hardRefresh(){
 </script>
 <script>
 (function(){
-  var APP_VERSION = "v39.72";
+  var APP_VERSION = "v39.73";
   function addBadge(){
     try{
       if(document.getElementById('appVerBadge')) return;
