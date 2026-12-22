@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="./icon-collab-180.png" />
 <link rel="icon" type="image/png" href="./icon-collab-192.png" />
 <script>if('serviceWorker' in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('./sw.js').catch(function(){});});}</script>
-<script>var APP_VERSION="v39.73";</script>
+<script>var APP_VERSION="v39.74";</script>
 <!-- mammoth 改为本地部署，避免 cdnjs.cloudflare.com 国内被墙 -->
 <script src="mammoth.browser.min.js"></script>
 <!-- v38.72：JSZip 本地部署（国内镜像下载），用于自研 Word 转换器读取字体颜色/高亮底色（mammoth 不支持） -->
@@ -1686,6 +1686,7 @@ try{ applyCollabTheme(collabThemeGet()); }catch(_){}
         <button class="btn soft" id="btnRdEditMeta">✎ 编辑元素</button>
         <button class="btn soft" id="btnRdDownload">⬇️ 下载原文</button>
         <button class="btn soft" id="btnRdAiTags">🏷️ AI 分析元素</button>
+        <button class="btn soft" id="btnRdKeywords">🔑 提取关键词</button>
         <button class="btn soft" id="btnRdAnalyse">✂️ AI 拆文</button>
         <button class="btn danger" id="btnRdDelete">删除</button>
         <button class="btn ghost" id="btnRdClose">关闭</button>
@@ -1774,6 +1775,20 @@ try{ applyCollabTheme(collabThemeGet()); }catch(_){}
       <button class="btn ghost" id="btnAiChatClose">关闭</button>
       <button class="btn ghost" id="btnAiChatMemory" title="把最近一条你的发言存为长期偏好，以后每篇自动带上">💾 存为全局偏好</button>
       <button class="btn primary" id="btnAiChatSend">发送</button>
+    </div>
+  </div>
+</div>
+
+<!-- v39.74 AI 提取关键词：独立轻量接口，不动 AI 分析 / 元素标签 -->
+<div class="mask" id="maskKeywords">
+  <div class="modal" style="max-width:560px;width:94%">
+    <h3>🔑 AI 提取关键词</h3>
+    <div class="sub">只读正文提取几个关键词，<b>不做全文分析</b>、不改你的 AI 分析结果和元素标签。结果存到新字段，随时可删。</div>
+    <div id="kwResult" style="max-height:40vh;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--soft);margin:10px 0"></div>
+    <div class="modal-actions">
+      <button class="btn" id="btnKwRun">🔑 提取关键词</button>
+      <button class="btn ghost" id="btnKwCopy">📋 复制</button>
+      <button class="btn ghost" id="btnKwClose">关闭</button>
     </div>
   </div>
 </div>
@@ -3743,6 +3758,51 @@ const _ci=$("#aiChatInput"); if(_ci) _ci.addEventListener("keydown",e=>{ if(e.ke
 // 手动标注的保存：在「编辑例文」里逐条 onchange 即存；阅读器 AI 视图报告为自动保存，无需单独保存按钮
 // v38.94：runAiAnalysis / trialAiAnalysis 已删——例文「AI 分析」与「AI 拆文」同一套逻辑，统一走「拆文」页；拆文顺带归纳维度（见 anlExtractDims / anlMergeDims）
 
+/* ---------- v39.74 AI 提取关键词：独立接口，复用 AI 通道但不碰 AI 分析 ---------- */
+let kwLast=[];
+function openKeywordPanel(ex){
+  if(!ex){ toast("请先打开一篇例文"); return; }
+  kwLast=(ex.keywords||[]).slice();
+  const box=$("#kwResult"); if(box){ box.innerHTML = kwLast.length ? renderKeywordChips(kwLast) : '<div class="empty" style="padding:14px 0">还没有关键词。点「🔑 提取关键词」让 AI 读正文提取（只读正文，不做全文分析，不动其它数据）。</div>'; }
+  $("#maskKeywords").classList.add("on");
+}
+function renderKeywordChips(list){
+  const chips=list.map(k=>'<span class="tagmini" style="font-size:12px;padding:3px 10px">'+esc(k)+'</span>').join("");
+  return '<div style="display:flex;flex-wrap:wrap;gap:6px">'+chips+'</div>';
+}
+async function callAiKeywords(ex){
+  const cfg=ensureAiCfg();
+  if(!cfg || !cfg.key){ toast("本机还没存过 API Key，填一次保存即可"); if($("#btnAiSettings") && $("#btnAiSettings").onclick) $("#btnAiSettings").onclick(); return null; }
+  const sys="你是中文短篇小说的关键词提取助手。请从下面这篇例文中提取 6-12 个最能概括它的关键词（题材、人设、核心情节、情绪基调、关键道具）。要求：每个关键词 2-8 个字；只返回 JSON 对象 {\"keywords\":[\"词1\",\"词2\"]}；不要解释、不要编号、不要多余文字；关键词必须来自文中，不要编造。";
+  const user="标题："+(ex.title||"未命名")+"\n正文：\n"+(ex.content||"（正文为空）");
+  const messages=[{role:"system",content:sys},{role:"user",content:user}];
+  let resp=await aiChat(messages,true,0.1);
+  if(!resp.ok && resp.status===400){ resp=await aiChat(messages,false,0.1); }
+  if(!resp.ok){ const t=await resp.text().catch(()=> ""); throw new Error("HTTP "+resp.status+"："+t.slice(0,300)); }
+  const data=await resp.json().catch(()=>null);
+  const content=data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
+  if(!content) throw new Error("AI 返回为空（可能是密钥或额度问题）");
+  const parsed=tryParseJson(content);
+  let list=parsed && Array.isArray(parsed.keywords) ? parsed.keywords.map(x=>String(x).trim()).filter(Boolean) : [];
+  if(!list.length && Array.isArray(parsed)) list=parsed.map(x=>String(x).trim()).filter(Boolean);
+  if(!list.length){ const m=String(content).match(/关键词[:：]?\s*([^\n]+)/); if(m) list=m[1].split(/[、,，]/).map(x=>x.trim()).filter(Boolean); }
+  if(!list.length) throw new Error("AI 返回无法解析为关键词，请重试");
+  return list.slice(0,20);
+}
+async function runKeywordExtract(){
+  const ex=curEx(); if(!ex) return;
+  const btn=$("#btnKwRun"); if(btn){ btn.disabled=true; btn.textContent="提取中…"; }
+  const box=$("#kwResult"); if(box) box.innerHTML='<div class="sub" style="padding:14px 0">正在读正文提取关键词，请稍候…</div>';
+  try{
+    const list=await callAiKeywords(ex); if(!list) return;
+    kwLast=list;
+    if(box) box.innerHTML=renderKeywordChips(list)+'<div class="sub" style="margin-top:8px">已提取 '+list.length+' 个关键词，点「📋 复制」取走；不会自动写入，也不会改动 AI 分析或元素标签。</div>';
+    toast("提取完成："+list.length+" 个关键词");
+  }catch(err){
+    if(box) box.textContent="提取失败："+err.message;
+  }finally{ if(btn){ btn.disabled=false; btn.textContent="🔑 提取关键词"; } }
+}
+
 /* ---------- AI 自动分析元素：AI 建议，用户逐条增/删/改后再写入 ---------- */
 let aiTagSug=[];
 function openAiTagReview(ex){
@@ -3914,6 +3974,7 @@ function confirmAiTags(ex){
 }
 $("#btnUpFmt").onclick=()=>{ const t=$("#upContent"); if(t) t.value=formatText(t.value); };
 $("#btnRdAiTags").onclick=()=>openAiTagReview(curEx());
+$("#btnRdKeywords").onclick=()=>openKeywordPanel(curEx());
 
 /* ---------- 上传解析 ---------- */
 function parseText(text){
