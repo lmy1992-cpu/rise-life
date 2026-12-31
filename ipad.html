@@ -278,6 +278,7 @@ if('serviceWorker' in navigator){window.addEventListener('load',function(){navig
   .chk-cell.cc-me-idle{opacity:.6;filter:grayscale(.4)}
   .chk-cell.cc-me-idle:hover{transform:none;box-shadow:0 6px 18px rgba(160,140,180,.16)}
   .cc-me-tag{position:absolute;left:9px;top:9px;font-size:10px;font-weight:800;color:#8B6AA8;background:#F3ECFA;border:1px solid #DFCDEF;border-radius:10px;padding:2px 7px;z-index:2;font-family:var(--font-cute);line-height:1.4}
+  .cc-ye-tag{position:absolute;left:9px;top:9px;font-size:10px;font-weight:800;color:#A9761B;background:#FFF5DC;border:1px solid #F3DCA9;border-radius:10px;padding:2px 7px;z-index:2;font-family:var(--font-cute);line-height:1.4}
   .chk-grid .empty{grid-column:1/-1}
   .chk-cell{position:relative;border:1.5px solid #F5E6D3;border-radius:22px;cursor:grab;padding:20px 14px 16px;display:flex;flex-direction:column;align-items:center;text-align:center;transition:.2s;overflow:hidden;box-shadow:0 6px 18px rgba(245,200,150,.18);font-family:var(--font-cute);background:linear-gradient(180deg,#FFFCF6 0%,#FFF5E6 100%)}
   .chk-cell::before{content:"";position:absolute;top:0;left:0;right:0;height:5px;background:linear-gradient(90deg,var(--brand),var(--brand2));border-radius:22px 22px 0 0}
@@ -752,7 +753,7 @@ html{ -webkit-text-size-adjust:100%; text-size-adjust:100%; }
     <h2>➕ 添加签到项</h2>
     <p class="hint" style="color:var(--sub);font-size:12px;margin:0 0 12px">图标可填任意 emoji（如 🛒📕💰）或一个字；也可上传图片当图标（图片会覆盖 emoji / 文字）。</p>
     <div class="field" style="margin-bottom:10px"><label>App 名称</label><input id="appAddName" placeholder="如 淘宝 / 京东 / 银行" onkeydown="if(event.key==='Enter')addApp()" style="width:100%;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:14px;font-family:inherit"></div>
-    <div class="field" style="margin-bottom:10px"><label>签到频率</label><select id="appAddFreq" style="width:100%;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:14px;font-family:inherit;background:#fff"><option value="daily">每天都要签（计入每日数量）</option><option value="monthend">🌙 仅每月最后一天（平时不计入数量）</option></select></div>
+    <div class="field" style="margin-bottom:10px"><label>签到频率</label><select id="appAddFreq" style="width:100%;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:14px;font-family:inherit;background:#fff"><option value="daily">每天都要签（计入每日数量）</option><option value="monthend">🌙 仅每月最后一天（平时不计入数量）</option><option value="yearend">🎆 仅每年最后一天（平时不计入数量）</option></select></div>
     <div class="field" style="margin-bottom:10px"><label>图标图片（可选）</label><input id="appAddImg" type="file" accept="image/*" onchange="onAddImgSelected(this)" style="font-size:13px"></div>
     <div id="addImgPrev" style="margin-bottom:10px"></div>
     <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:4px">
@@ -803,7 +804,7 @@ html{ -webkit-text-size-adjust:100%; text-size-adjust:100%; }
     <h2>编辑签到项</h2>
     <p class="hint" style="color:var(--sub);font-size:12px;margin:0 0 12px">图标可填任意 emoji（如 🛒📕💰）或一个字；也可在下方上传图片当图标（图片会覆盖 emoji/文字）。</p>
     <div class="field"><label>名称</label><input id="appEditName" placeholder="如 淘宝淘金币"></div>
-    <div class="field"><label>签到频率</label><select id="appEditFreq" style="width:100%;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:14px;font-family:inherit;background:#fff"><option value="daily">每天都要签（计入每日数量）</option><option value="monthend">🌙 仅每月最后一天（平时不计入数量）</option></select></div>
+    <div class="field"><label>签到频率</label><select id="appEditFreq" style="width:100%;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:14px;font-family:inherit;background:#fff"><option value="daily">每天都要签（计入每日数量）</option><option value="monthend">🌙 仅每月最后一天（平时不计入数量）</option><option value="yearend">🎆 仅每年最后一天（平时不计入数量）</option></select></div>
     <div class="field"><label>图标（emoji 或字）</label><input id="appEditIcon" placeholder="如 🛒 或 淘" maxlength="4" style="width:120px"></div>
     <div class="field"><label>图标图片（可选，上传后覆盖上面的 emoji / 文字）</label>
       <input id="appEditImg" type="file" accept="image/*" onchange="onEditImgSelected(this)" style="font-size:13px">
@@ -899,7 +900,7 @@ function purgeHealthData(){
     }catch(_){}
   }catch(_){}
 }
-const APP_VERSION = "v39.72";
+const APP_VERSION = "v39.75";
 // ===== 健壮存储层：localStorage 不可用时自动回退 IndexedDB（防止刷新丢数据）=====
 // 内部状态挂在 window 上，避免跨 <script> 块时 let 的暂时性死区（TDZ）报错
 // —— 存储层 v2：每条记录带写入时间戳，读取/合并时"取最新"，杜绝旧空值覆盖新数据 ——
@@ -1877,13 +1878,27 @@ function meLastDay(ds){
 function meIsActive(ds){ var p=String(ds||todayStr()).split("-"); return (+p[2])===meLastDay(ds); }
 function meDaysLeft(){ var p=String(todayStr()).split("-"); return meLastDay()-(+p[2]); }
 function ckIsMonthApp(a){ return !!(a && a.freq==="monthend"); }
+/* v39.75 年底专属签到：freq:"yearend"，每年 12 月 31 日激活；老数据无此字段=每天签，零数据改动。 */
+function yeIsActive(ds){ var p=String(ds||todayStr()).split("-"); return (+p[1])===12 && (+p[2])===31; }
+function yeDaysLeft(){ var p=String(todayStr()).split("-"); var y=+p[0], m=+p[1], d=+p[2]; return Math.max(0, Math.round((Date.UTC(y,11,31)-Date.UTC(y,m-1,d))/86400000)); }
+function ckIsYearApp(a){ return !!(a && a.freq==="yearend"); }
+function ckRank(a){ return ckIsYearApp(a)?2:(ckIsMonthApp(a)?1:0); }
+function ckFreqOf(a){ return ckIsYearApp(a)?"yearend":(ckIsMonthApp(a)?"monthend":"daily"); }
 /* v39.60 签到归档：app 加 archived:true = "暂时不签了"。不删任何数据、历史全留、随时还原。
    归档项不进列表 / 不进红点 / 不进一键签到与补签 / 不拉低签到率；周报「签到次数」按历史照算。 */
 function ckIsArchived(a){ return !!(a && a.archived); }
 function ckLiveApps(){ return ((store.checkin&&store.checkin.apps)||[]).filter(function(a){ return !ckIsArchived(a); }); }
 function ckArchivedApps(){ return ((store.checkin&&store.checkin.apps)||[]).filter(function(a){ return ckIsArchived(a); }); }
-function ckDailyApps(){ return ((store.checkin&&store.checkin.apps)||[]).filter(function(a){ return !ckIsArchived(a) && !ckIsMonthApp(a); }); }
-function ckActiveApps(){ return (meIsActive()? ((store.checkin&&store.checkin.apps)||[]).slice() : ckDailyApps()).filter(function(a){ return !ckIsArchived(a); }); }
+function ckDailyApps(){ return ((store.checkin&&store.checkin.apps)||[]).filter(function(a){ return !ckIsArchived(a) && !ckIsMonthApp(a) && !ckIsYearApp(a); }); }
+function ckActiveApps(){
+  var _me=meIsActive(), _ye=yeIsActive();
+  return ((store.checkin&&store.checkin.apps)||[]).filter(function(a){
+    if(ckIsArchived(a)) return false;
+    if(ckIsMonthApp(a)) return _me;
+    if(ckIsYearApp(a)) return _ye;
+    return true;
+  });
+}
 function dueCheckins(){
   return ckActiveApps().filter(function(a){
     if(!a.last) return true;
@@ -1894,10 +1909,10 @@ function dueCheckins(){
 function renderCheckin(){
   const box=$("native-checkin");
   if(pendingUndoId && !store.checkin.apps.some(x=>x.id===pendingUndoId)) pendingUndoId=null;
-  const _meToday=meIsActive(), _meLeft=meDaysLeft();
+  const _meToday=meIsActive(), _meLeft=meDaysLeft(), _yeToday=yeIsActive(), _yeLeft=yeDaysLeft();
   box.innerHTML =
     '<div class="chk-head"><div><div class="t">📅 每日签到</div><div class="sub">每天点一下，养出连签小习惯</div><div class="bar"><i id="chkBar" style="width:0%"></i></div></div><div class="num" id="chkNum">0/0</div></div>'+
-    '<p style="color:var(--sub);font-size:12px;margin:0 0 12px">💡 拖动卡片可自由排序；hover 右上角可编辑 / 删除；已签到可撤销（点一下再点一次确认），昨天漏签可补签。带 🌙 的是「仅每月最后一天」项，平时不算签到数量，只在月末当天才需要签。暂时不用的项点卡片上的 📦 归档，下方「归档箱」可随时还原。</p>'+
+    '<p style="color:var(--sub);font-size:12px;margin:0 0 12px">💡 拖动卡片可自由排序；hover 右上角可编辑 / 删除；已签到可撤销（点一下再点一次确认），昨天漏签可补签。带 🌙 的是「仅每月最后一天」项，只在月末当天才需要签；带 🎆 的是「仅每年最后一天」项，只在 12 月 31 日需要签。特殊项平时不算签到数量。暂时不用的项点卡片上的 📦 归档，下方「归档箱」可随时还原。</p>'+
     '<div style="display:flex;gap:10px;margin-bottom:16px;flex-wrap:wrap;align-items:center">'+
       '<button class="btn primary" onclick="openCheckinAdd()">＋ 添加签到项</button>'+
       '<button class="btn" onclick="checkinAllToday()">⚡ 一键签到</button>'+
@@ -1906,29 +1921,29 @@ function renderCheckin(){
   const grid=$("chkGrid");
   if(!ckLiveApps().length) grid.innerHTML='<div class="empty"><div class="big">📅</div>'+(ckArchivedApps().length?'签到项都收进归档箱了<br>点下面的「📦 归档箱」可以还原':'还没有要签到的 App<br>加上你每天要签到的，避免忘记')+'</div>';
   let doneCnt=0;
-  // v39.72：每日项排在「仅月末」项前面（稳定分区，同组内保持原顺序）；只调整渲染顺序，不动 store 数组数据
+  // v39.75：每日 → 仅月末 → 仅年底（稳定分区，同组内保持原顺序）；只调整渲染顺序，不动 store 数组数据
   var ckOrder = (store.checkin.apps||[]).map(function(a,i){return {a:a,i:i};})
     .filter(function(o){return !ckIsArchived(o.a);})
-    .sort(function(x,y){ var d=(ckIsMonthApp(x.a)?1:0)-(ckIsMonthApp(y.a)?1:0); return d||(x.i-y.i); });
+    .sort(function(x,y){ var d=ckRank(x.a)-ckRank(y.a); return d||(x.i-y.i); });
   ckOrder.forEach(function(o){
     var a=o.a, idx=o.i;
     if(ckIsArchived(a)) return;                 // 归档项不进列表（数据仍在，归档箱里可还原）
-    const isME = ckIsMonthApp(a);
-    const idle = isME && !_meToday;             // 月末专属项，非月末当天 = 休眠
+    const isME = ckIsMonthApp(a), isYE = ckIsYearApp(a);
+    const idle = (isME && !_meToday) || (isYE && !_yeToday);   // 月末/年底专属项，非对应日 = 休眠
     const due = !idle && a.last!==todayStr();   // 休眠项永远不算「待签」
     if(!due && !idle) doneCnt++;               // 已签且非休眠才计入完成数
     const diff = a.last?daysBetween(todayStr(),a.last):null;
     const yest = addDaysStr(todayStr(), -1);
-    const canMakeup = due && !isME && a.last!==yest;   // 月末专属项不提供补签
+    const canMakeup = due && !isME && !isYE && a.last!==yest;   // 月末/年底专属项不提供补签
     const initial=(a.name||"?").trim().charAt(0);
     const cell=document.createElement("div");
     cell.className="chk-cell"+(idle?" cc-me-idle":(due?"":" done"));
     cell.draggable=true;
     cell.dataset.idx=idx;
     cell.dataset.tone=String(idx%4);
-    cell.onclick=function(){ if(idle){ shellToast("🌙 「"+(a.name||"")+"」只在每月最后一天签到，还有 "+_meLeft+" 天"); return; } if(due) doCheckin(a.id); };
+    cell.onclick=function(){ if(idle){ shellToast(isYE?("🎆 「"+(a.name||"")+"」只在每年最后一天签到，还有 "+_yeLeft+" 天"):("🌙 「"+(a.name||"")+"」只在每月最后一天签到，还有 "+_meLeft+" 天")); return; } if(due) doCheckin(a.id); };
     cell.innerHTML=
-      (isME?'<div class="cc-me-tag">🌙 仅月末</div>':'')+
+      (isYE?'<div class="cc-ye-tag">🎆 仅年底</div>':(isME?'<div class="cc-me-tag">🌙 仅月末</div>':''))+
       (idle?'':(due?'':'<div class="cc-stamp">✓</div>'))+
       '<div class="cc-acts">'+
         '<button class="cc-edit" title="编辑" onclick="event.stopPropagation();editApp(\''+a.id+'\')">✏️</button>'+
@@ -1939,7 +1954,7 @@ function renderCheckin(){
       '<div class="cc-ava">'+(a.img?'<img class="cc-img" src="'+esc(a.img)+'" alt="">':esc(a.icon||initial))+'</div>'+
       '<div class="cc-name">'+esc(a.name)+'</div>'+
       '<div class="cc-streak"><span class="fl">🔥</span> '+a.streak+' 天</div>'+
-      '<div class="cc-status">'+(idle?'🌙 仅月末 · 还有 '+_meLeft+' 天':(due?'<span class="cc-dot"></span>'+(diff<0?'待签':'未签 '+Math.abs(diff)+'天')+(canMakeup?' <span class="cc-makeup" onclick="event.stopPropagation();makeupCheckin(\''+a.id+'\')">📝 补签昨天</span>':''):'已签到 · <span class="cc-undo-inline'+(pendingUndoId===a.id?' confirm':'')+'" onclick="event.stopPropagation();undoCheckin(\''+a.id+'\')">'+(pendingUndoId===a.id?'确认撤销？':'撤销')+'</span>'))+'</div>';
+      '<div class="cc-status">'+(idle?(isYE?('🎆 仅年底 · 还有 '+_yeLeft+' 天'):('🌙 仅月末 · 还有 '+_meLeft+' 天')):(due?'<span class="cc-dot"></span>'+(diff<0?'待签':'未签 '+Math.abs(diff)+'天')+(canMakeup?' <span class="cc-makeup" onclick="event.stopPropagation();makeupCheckin(\''+a.id+'\')">📝 补签昨天</span>':''):'已签到 · <span class="cc-undo-inline'+(pendingUndoId===a.id?' confirm':'')+'" onclick="event.stopPropagation();undoCheckin(\''+a.id+'\')">'+(pendingUndoId===a.id?'确认撤销？':'撤销')+'</span>'))+'</div>';
     // 拖拽自由排序
     cell.addEventListener("dragstart", function(e){ cell.classList.add("dragging"); e.dataTransfer.setData("text/plain", String(idx)); e.dataTransfer.effectAllowed="move"; });
     cell.addEventListener("dragend", function(){ cell.classList.remove("dragging"); document.querySelectorAll(".chk-cell.drag-over").forEach(function(x){x.classList.remove("drag-over");}); });
@@ -1971,7 +1986,7 @@ function addApp(){
   const el=$("appAddName"); const v=el?el.value.trim():""; if(!v) return;
   const app={id:uid(), name:v, icon:(v.trim().charAt(0)), last:null, streak:0};
   if(pendingAddImg){ app.img=pendingAddImg; pendingAddImg=null; }
-  const _af=$("appAddFreq"); if(_af && _af.value==="monthend") app.freq="monthend";
+  const _af=$("appAddFreq"); if(_af && (_af.value==="monthend" || _af.value==="yearend")) app.freq=_af.value;
   store.checkin.apps.push(app);
   if(el) el.value=""; const ai=$("appAddImg"); if(ai) ai.value=""; const p=$("addImgPrev"); if(p) p.innerHTML="";
   closeMask("checkinAddMask");
@@ -1986,7 +2001,7 @@ function editApp(id){
   $("appEditIcon").value=a.icon||((a.name||"?").trim().charAt(0));
   const fi=$("appEditImg"); if(fi) fi.value="";
   renderEditImgPrev(a.img);
-  const _ef=$("appEditFreq"); if(_ef) _ef.value=ckIsMonthApp(a)?"monthend":"daily";
+  const _ef=$("appEditFreq"); if(_ef) _ef.value=ckFreqOf(a);
   openMask("appEditMask");
 }
 function renderEditImgPrev(img){
@@ -2014,7 +2029,7 @@ function saveAppEdit(){
   const a=store.checkin.apps.find(x=>x.id===editAppId); if(!a){ closeMask("appEditMask"); return; }
   const nm=$("appEditName").value.trim(); if(!nm){ alert("名字不能为空"); return; }
   a.name=nm;
-  const _sf=$("appEditFreq"); if(_sf) a.freq=(_sf.value==="monthend")?"monthend":"daily";
+  const _sf=$("appEditFreq"); if(_sf){ if(_sf.value==="monthend" || _sf.value==="yearend") a.freq=_sf.value; else delete a.freq; }
   a.icon=$("appEditIcon").value.trim()||nm.charAt(0);
   const fi=$("appEditImg");
   if(fi && fi.files && fi.files[0]){
@@ -2044,6 +2059,7 @@ function _awardCheckin(reason, n){
 function doCheckin(id){
   const a=store.checkin.apps.find(x=>x.id===id); if(!a) return;
   if(ckIsMonthApp(a) && !meIsActive()){ shellToast("🌙 这项只在每月最后一天签到哦"); return; }
+  if(ckIsYearApp(a) && !yeIsActive()){ shellToast("🎆 这项只在每年最后一天签到哦"); return; }
   if(a.last===todayStr()) return;
   pendingUndoId=null;
   _applyCheckin(a, todayStr());
@@ -2070,7 +2086,7 @@ function realUndo(id){
 }
 function makeupCheckin(id){
   const a=store.checkin.apps.find(x=>x.id===id); if(!a) return;
-  if(ckIsMonthApp(a)) return;
+  if(ckIsMonthApp(a) || ckIsYearApp(a)) return;
   const yest=addDaysStr(todayStr(), -1);
   if(a.last===todayStr() || a.last===yest) return;        // 今天已签 / 昨天已签都不必补
   _applyCheckin(a, yest);
