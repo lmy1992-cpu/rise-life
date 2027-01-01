@@ -1021,7 +1021,7 @@ function purgeHealthData(){
     }catch(_){}
   }catch(_){}
 }
-const APP_VERSION = "v39.75";
+const APP_VERSION = "v39.76";
 // ===== 健壮存储层：localStorage 不可用时自动回退 IndexedDB（防止刷新丢数据）=====
 // 内部状态挂在 window 上，避免跨 <script> 块时 let 的暂时性死区（TDZ）报错
 // —— 存储层 v2：每条记录带写入时间戳，读取/合并时"取最新"，杜绝旧空值覆盖新数据 ——
@@ -1869,6 +1869,24 @@ function fillSummary(mk, p){
 let store = { todo:[], todoIgnore:[], checkin:{apps:[]}, game:defaultGame() };
 let hiddenOpen=false;
 function defaultGame(){ return {tasks:[{id:"g1",name:"写作",xp:20,on:true},{id:"g2",name:"阅读",xp:15,on:true},{id:"g3",name:"运动",xp:20,on:true},{id:"g4",name:"签到",xp:5,on:true}], xp:0, streak:0, lastDone:null, doneToday:{}, achievements:[]}; }
+/* v39.76 预置 12 个「仅每年最后一天」积分/会员签到项：只按名字追加缺失项，绝不改动或覆盖任何已有签到项和历史记录；一次性标记防止用户日后删除后自动复活。 */
+function seedYearendApps(){
+  var _flag="workbench_yearend_seed_v3976";
+  try{ if(robustGetRaw(_flag)==="1") return; }catch(e){ return; }
+  var _names=["瑞幸小程序","蜜雪冰城","喜家积分","龍歌积分","吾悦积分","融创茂积分","九木会员券","移动AI豆","支付宝积分","京东京豆","飞天猫积分","飞支付宝积分"];
+  var _apps=(store.checkin&&store.checkin.apps)||[];
+  var _have={};
+  _apps.forEach(function(a){ if(a&&a.name){ _have[String(a.name).trim()]=1; if(a.id!=null) _have["#"+a.id]=1; } });
+  var _now=Date.now(), _added=0;
+  _names.forEach(function(n,i){
+    var _id="ye_v3976_"+(i+1<10?"0":"")+(i+1);
+    if(_have[n] || _have["#"+_id]) return;
+    _apps.push({id:_id, name:n, icon:n.charAt(0), freq:"yearend", last:null, streak:0, dates:[], _mod:_now});
+    _added++;
+  });
+  if(_added){ persist(CHECKIN_KEY, store.checkin); }
+  try{ robustSetRaw(_flag,"1"); }catch(e){}
+}
 function loadStore(){
   const t = load(TODO_KEY, []); store.todo = Array.isArray(t)?t:[];
   const c = load(CHECKIN_KEY, {apps:[]}); store.checkin = c&&c.apps?c:{apps:[]};
@@ -1880,6 +1898,7 @@ function loadStore(){
   const g = load(GAME_KEY, null); store.game = g?Object.assign(defaultGame(),g):defaultGame();
   store.todoIgnore = load("todo_ignore_v1", []); if(!Array.isArray(store.todoIgnore)) store.todoIgnore=[];
   store.todoIgnore = store.todoIgnore.filter(x=>x && typeof x==="object"); // 兼容旧版字符串条目
+  try{ seedYearendApps(); }catch(e){}
 }
 /* ---- 每日待办 完成率历史（用于曲线图） ---- */
 const TODO_HISTORY_KEY="workbench_todo_history_v1";
